@@ -1,5 +1,7 @@
 # Volcano Font Replacer
 
+**简体中文** · [English](README.en.md)
+
 <img src="assets/FontReplaced-Mod-Icon.png" alt="Volcano Font Replacer 模组图标" width="240">
 
 面向 SPT/Escape from Tarkov 的 BepInEx 多语言字体切换插件。插件会读取游戏当前语言，并自动应用该语言选定的字体和缩放设置。
@@ -117,7 +119,7 @@ IL2CPP 的部署方式相同：
 dotnet build FontReplace.IL2CPP.csproj -c Release -p:DeployOnBuild=true
 ```
 
-也可以同时传入 `GamePluginPath` 或 `PackagePluginPath` 指定部署目标。
+可通过 `GamePluginPath` 指定游戏插件目录。Mono 构建还支持 `PackagePluginPath`，用于将 DLL 复制到打包目录。
 
 ## 发布检查清单
 
@@ -131,6 +133,4 @@ dotnet build FontReplace.IL2CPP.csproj -c Release -p:DeployOnBuild=true
 
 ## 已知限制
 
-中文配置的 **使用原版英文字体** 默认关闭。选择自定义中文字体后开启此项，同一个 TMP 文本中的西文、数字和半角标点优先使用游戏原版西文字形，汉字等字符使用所选字体。西文继承原控件字体的字距和可兼容的材质预设。字体缩放应用于所选中文字体。
-
-混排功能适用于 TextMesh Pro。
+混排功能适用于 TextMesh Pro。「使用原版英文字体」在每种语言中默认关闭。开启后，原版西文字形沿用原控件的字距和兼容的材质预设。「字体缩放」作用于当前语言所选的主字体。
