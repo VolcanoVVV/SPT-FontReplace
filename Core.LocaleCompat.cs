@@ -3,7 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using TMPro;
-#if GAME_4_1
+#if GAME_4_1 || GAME_5_0
 using LocalizationManager = EFT.LocalizationManager;
 #else
 using LocalizationManager = LocaleManagerClass;
@@ -21,7 +21,9 @@ namespace FontReplace
             private static PropertyInfo? s_singletonProperty;
             private static FieldInfo? s_singletonField;
             private static MemberInfo? s_currentLanguageMember;
+#if !IL2CPP
             private static MemberInfo? s_fontMapMember;
+#endif
 
             public static LocalizationManager? GetInstance(ManualLogSource logger)
             {
@@ -95,73 +97,13 @@ namespace FontReplace
 
             public static TMP_FontAsset? TryGetLocaleFont(LocalizationManager localeManager, string locale)
             {
+#if IL2CPP
+                var map = localeManager._languageSpecificFallBacks;
+                return map != null && map.TryGetValue(locale, out var font) ? font : null;
+#else
                 var map = GetLocaleFontMap(localeManager);
                 return map != null && map.TryGetValue(locale, out var font) ? font : null;
-            }
-
-            public static void TrySetLocaleFont(
-                LocalizationManager localeManager,
-                string locale,
-                TMP_FontAsset font,
-                ManualLogSource logger)
-            {
-                var map = GetLocaleFontMap(localeManager);
-                if (map == null)
-                {
-                    logger.LogWarning("[FontReplace] 未找到本地化字体映射；仅应用 TMP/UGUI 文本覆盖。");
-                    return;
-                }
-
-                map[locale] = font;
-            }
-
-            public static void TryRemoveLocaleFont(LocalizationManager localeManager, string locale, ManualLogSource logger)
-            {
-                var map = GetLocaleFontMap(localeManager);
-                if (map == null)
-                {
-                    logger.LogDebug("[FontReplace] 无法移除本地化字体映射: " + locale);
-                    return;
-                }
-
-                map.Remove(locale);
-            }
-
-            public static void TryApplyLocaleInternal(LocalizationManager localeManager, string locale, ManualLogSource logger)
-            {
-                try
-                {
-                    var type = localeManager.GetType();
-
-                    // 4.1 的明确入口。必须优先于 UpdateApplicationLanguage，后者会在语言未变化时提前返回。
-                    var updateFonts = type.GetMethod("UpdateFonts", AnyInstance, null, new[] { typeof(string) }, null);
-                    if (updateFonts != null)
-                    {
-                        updateFonts.Invoke(localeManager, new object[] { locale });
-                        return;
-                    }
-
-                    // 3.11/4.0 的明确入口。
-                    var legacyUpdateFonts = type.GetMethod("method_1", AnyInstance, null, new[] { typeof(string) }, null);
-                    if (legacyUpdateFonts != null)
-                    {
-                        legacyUpdateFonts.Invoke(localeManager, new object[] { locale });
-                        return;
-                    }
-
-                    var updateLanguage = type.GetMethod("UpdateApplicationLanguage", AnyInstance, null, Type.EmptyTypes, null);
-                    if (updateLanguage != null)
-                    {
-                        updateLanguage.Invoke(localeManager, null);
-                        return;
-                    }
-
-                    logger.LogWarning("[FontReplace] 当前游戏版本没有可识别的字体 fallback 更新入口。");
-                }
-                catch (Exception e)
-                {
-                    logger.LogWarning("[FontReplace] 更新本地化字体 fallback 失败: " + e);
-                }
+#endif
             }
 
             public static Action? TrySubscribeLocaleUpdate(
@@ -171,6 +113,20 @@ namespace FontReplace
             {
                 try
                 {
+#if IL2CPP
+                    Il2CppSystem.Action nativeCallback = callback;
+                    var nativeUnsubscribe = localeManager.AddLocaleUpdateListener(nativeCallback);
+                    if (nativeUnsubscribe == null)
+                    {
+                        return null;
+                    }
+
+                    return () =>
+                    {
+                        nativeUnsubscribe.Invoke();
+                        GC.KeepAlive(nativeCallback);
+                    };
+#else
                     var method = localeManager.GetType().GetMethod(
                         "AddLocaleUpdateListener",
                         AnyInstance,
@@ -178,6 +134,7 @@ namespace FontReplace
                         new[] { typeof(Action) },
                         null);
                     return method?.Invoke(localeManager, new object[] { callback }) as Action;
+#endif
                 }
                 catch (Exception e)
                 {
@@ -186,6 +143,7 @@ namespace FontReplace
                 }
             }
 
+#if !IL2CPP
             private static IDictionary<string, TMP_FontAsset>? GetLocaleFontMap(LocalizationManager localeManager)
             {
                 if (s_fontMapMember == null)
@@ -234,6 +192,7 @@ namespace FontReplace
 
                 return null;
             }
+#endif
 
             private static bool TryGetNamedString(
                 object instance,

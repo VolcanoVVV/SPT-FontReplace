@@ -8,5 +8,7 @@
 /.vs
 /obj
 /bin
+/tools/FontWork.Tests/bin
+/tools/FontWork.Tests/obj
 SourceCode/4.1 SourceCode.txt
 SourceCode/4.0 SourceCode.txt

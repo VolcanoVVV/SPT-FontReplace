@@ -22,14 +22,13 @@ namespace FontReplace
                 "PhraseFilterCanvas"
             };
 
-        private void OnExclusionSettingChanged(object sender, EventArgs e)
+        private void OnExclusionSettingChanged(object? sender, EventArgs e)
         {
             RebuildExclusionRules();
 
             if (_isLocaleFontActive)
             {
-                RestoreFontsInExcludedScopes();
-                ApplyDefaultFontAndRefresh("exclusionChanged");
+                QueueFontRefresh("exclusionChanged");
             }
         }
 

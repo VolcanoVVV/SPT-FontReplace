@@ -7,9 +7,9 @@ param(
 $ErrorActionPreference = 'Stop'
 $checker = Join-Path $PSScriptRoot 'Test-CompatibilityTarget.ps1'
 $targets = @(
-    @{ Name = '3.11'; Root = $Game311; Type = 'LocaleManagerClass'; Current = 'String_0'; Map = 'dictionary_1,Dictionary_1'; Update = 'method_1' },
-    @{ Name = '4.0'; Root = $Game40; Type = 'LocaleManagerClass'; Current = 'String_0'; Map = 'dictionary_1,Dictionary_1'; Update = 'method_1' },
-    @{ Name = '4.1'; Root = $Game41; Type = 'EFT.LocalizationManager'; Current = 'Culture'; Map = '_languageSpecificFallBacks'; Update = 'UpdateFonts' }
+    @{ Name = '3.11'; Root = $Game311; Type = 'LocaleManagerClass'; Current = 'String_0'; Map = 'dictionary_1,Dictionary_1' },
+    @{ Name = '4.0'; Root = $Game40; Type = 'LocaleManagerClass'; Current = 'String_0'; Map = 'dictionary_1,Dictionary_1' },
+    @{ Name = '4.1'; Root = $Game41; Type = 'EFT.LocalizationManager'; Current = 'Culture'; Map = '_languageSpecificFallBacks' }
 )
 
 foreach ($target in $targets) {
@@ -18,8 +18,7 @@ foreach ($target in $targets) {
         -GameRoot $target.Root `
         -TypeName $target.Type `
         -CurrentNames $target.Current `
-        -MapNames $target.Map `
-        -UpdateNames $target.Update
+        -MapNames $target.Map
 
     if ($LASTEXITCODE -ne 0) {
         throw "[$($target.Name)] Compatibility check failed"

@@ -2,6 +2,7 @@ using HarmonyLib;
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Reflection;
 using TMPro;
 using UnityEngine.UI;
@@ -97,7 +98,6 @@ namespace FontReplace
 
             _dirtyTmpTexts.Clear();
             _dirtyUiTexts.Clear();
-            ClearHandledTextCaches();
             _flushScheduled = false;
         }
 
@@ -135,7 +135,7 @@ namespace FontReplace
 
         private void MarkTmpTextDirty(TMP_Text text)
         {
-            if (!ShouldMonitorTexts())
+            if (_shuttingDown || (!ShouldMonitorTexts() && _originalTmpFonts.Count == 0))
             {
                 return;
             }
@@ -148,7 +148,7 @@ namespace FontReplace
 
         private void MarkUiTextDirty(Text text)
         {
-            if (!ShouldMonitorTexts())
+            if (_shuttingDown || ((!ShouldMonitorTexts() || _replacementUnityFont == null) && _originalUnityFonts.Count == 0))
             {
                 return;
             }
@@ -174,108 +174,164 @@ namespace FontReplace
         {
             // 同一帧内的所有文本变化合并为帧末一次处理
             yield return WaitEndOfFrame;
-            _flushScheduled = false;
+            try
+            {
+                var clock = Stopwatch.StartNew();
+                int processed = 0;
+                while (!_shuttingDown && (_dirtyTmpTexts.Count != 0 || _dirtyUiTexts.Count != 0))
+                {
+                    if (!ShouldMonitorTexts() && _originalTmpFonts.Count == 0 && _originalUnityFonts.Count == 0)
+                    {
+                        _dirtyTmpTexts.Clear();
+                        _dirtyUiTexts.Clear();
+                        yield break;
+                    }
+
+                    var tmp = new List<TMP_Text>(_dirtyTmpTexts);
+                    var ui = new List<Text>(_dirtyUiTexts);
+                    _dirtyTmpTexts.Clear();
+                    _dirtyUiTexts.Clear();
+
+                    foreach (var text in tmp)
+                    {
+                        if (_shuttingDown) yield break;
+                        ProcessTmpText(text);
+                        if (++processed >= MaxTextsPerFrame || clock.Elapsed.TotalMilliseconds >= TextBudgetMilliseconds)
+                        {
+                            yield return null;
+                            clock.Restart();
+                            processed = 0;
+                        }
+                    }
+
+                    foreach (var text in ui)
+                    {
+                        if (_shuttingDown) yield break;
+                        ProcessUiText(text);
+                        if (++processed >= MaxTextsPerFrame || clock.Elapsed.TotalMilliseconds >= TextBudgetMilliseconds)
+                        {
+                            yield return null;
+                            clock.Restart();
+                            processed = 0;
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                _flushScheduled = false;
+            }
+        }
+
+        private bool ProcessTmpText(TMP_Text text, bool invalidateLayout = false)
+        {
+            if (!IsLoadedSceneText(text))
+            {
+                return false;
+            }
 
             if (!ShouldMonitorTexts())
             {
-                _dirtyTmpTexts.Clear();
-                _dirtyUiTexts.Clear();
-                yield break;
+                return RestoreOriginalFontIfTracked(text);
             }
 
-            if (_dirtyTmpTexts.Count > 0)
+            if (!text.isActiveAndEnabled)
             {
-                var snapshot = new List<TMP_Text>(_dirtyTmpTexts);
-                _dirtyTmpTexts.Clear();
-
-                for (int i = 0; i < snapshot.Count; i++)
-                {
-                    ProcessTmpText(snapshot[i]);
-                }
-            }
-
-            if (_dirtyUiTexts.Count > 0)
-            {
-                var snapshot = new List<Text>(_dirtyUiTexts);
-                _dirtyUiTexts.Clear();
-
-                for (int i = 0; i < snapshot.Count; i++)
-                {
-                    ProcessUiText(snapshot[i]);
-                }
-            }
-        }
-
-        private void ProcessTmpText(TMP_Text text)
-        {
-            if (text == null)
-            {
-                return;
+                return false;
             }
 
             if (IsExcludedFontScope(text.transform))
             {
-                RestoreOriginalFontIfTracked(text);
-                return;
+                return RestoreOriginalFontIfTracked(text);
+            }
+
+            var current = text.font;
+            var currentMaterial = text.fontSharedMaterial;
+            if (current == null || currentMaterial == null)
+            {
+                return false;
             }
 
             int id = text.GetInstanceID();
-            string curr = text.text ?? string.Empty;
-
-            // 内容未变化时跳过字符串扫描，直接复用上次的判定结果（仅校验字体是否仍然正确）
-            bool keep;
-            string last;
-            if (!(_handledTmpContent.TryGetValue(id, out last) &&
-                  string.Equals(last, curr, StringComparison.Ordinal) &&
-                  _handledTmpKeepOriginal.TryGetValue(id, out keep)))
+            var target = _replacementFontAsset;
+            bool mixed = target != null && target == _mixedFont;
+            _originalTmpFonts.TryGetValue(id, out var tracked);
+            bool hasOverride = tracked != null && tracked.Text == text && tracked.Applied == current;
+            if (mixed)
             {
-                CacheOriginalFontIfNeeded(text);
-                keep = ShouldKeepOriginalFont(curr);
-                _handledTmpContent[id] = curr;
-                _handledTmpKeepOriginal[id] = keep;
+                var original = hasOverride && tracked!.Font != null ? tracked.Font : current;
+                target = GetMixedFontWithSpacing(target!, original);
             }
 
-            var targetFont = keep ? GetOriginalFont(text) : _replacementFontAsset;
-            if (targetFont != null && text.font != targetFont)
+            if (target != null && current != target)
             {
-                text.font = targetFont;
+                text.font = target;
+                if (tracked != null)
+                {
+                    ReleaseMixedMaterial(tracked, text);
+                }
+
+                if (!hasOverride)
+                {
+                    tracked = new OriginalTmpFontRecord { Text = text, Font = current, OriginalMaterial = currentMaterial };
+                    _originalTmpFonts[id] = tracked;
+                }
+
+                tracked!.Applied = target;
+                if (mixed)
+                {
+                    ApplyMixedMaterial(text, target, tracked);
+                }
+
+                text.havePropertiesChanged = true;
+                return true;
+            }
+
+            if (target != null && invalidateLayout)
+            {
                 text.havePropertiesChanged = true;
             }
+
+            return false;
         }
 
-        private void ProcessUiText(Text text)
+        private bool ProcessUiText(Text text)
         {
-            if (text == null)
+            if (!IsLoadedSceneText(text))
             {
-                return;
+                return false;
+            }
+
+            var target = _replacementUnityFont;
+            if (!ShouldMonitorTexts() || target == null)
+            {
+                return RestoreOriginalFontIfTracked(text);
+            }
+
+            if (!text.isActiveAndEnabled)
+            {
+                return false;
             }
 
             if (IsExcludedFontScope(text.transform))
             {
-                RestoreOriginalFontIfTracked(text);
-                return;
+                return RestoreOriginalFontIfTracked(text);
             }
 
-            int id = text.GetInstanceID();
-            string curr = text.text ?? string.Empty;
-
-            bool keep;
-            string last;
-            if (!(_handledUiContent.TryGetValue(id, out last) &&
-                  string.Equals(last, curr, StringComparison.Ordinal) &&
-                  _handledUiKeepOriginal.TryGetValue(id, out keep)))
+            var current = text.font;
+            if (current == null)
             {
-                CacheOriginalFontIfNeeded(text);
-                keep = ShouldKeepOriginalFont(curr);
-                _handledUiContent[id] = curr;
-                _handledUiKeepOriginal[id] = keep;
+                return false;
             }
 
-            var targetFont = keep ? GetOriginalFont(text) : _replacementUnityFont;
-            if (targetFont != null && text.font != targetFont)
+            if (current != target)
             {
-                text.font = targetFont;
+                text.font = target;
+                TrackOverride(text, current, target);
+                return true;
             }
+
+            return false;
         }
 
     }

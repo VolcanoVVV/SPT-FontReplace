@@ -5,15 +5,19 @@ VisualStudioVersion = 17.14.36717.8 d17.14
 MinimumVisualStudioVersion = 10.0.40219.1
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FontReplace", "FontReplace.csproj", "{EAFFD607-EB56-4222-B97F-3FC9959DBC49}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "FontReplace.IL2CPP", "FontReplace.IL2CPP.csproj", "{275CC511-C0C2-45DC-A772-3A027E5AE811}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug-3.11|Any CPU = Debug-3.11|Any CPU
 		Debug-4.0|Any CPU = Debug-4.0|Any CPU
 		Debug-4.1|Any CPU = Debug-4.1|Any CPU
+		Debug-5.0-IL2CPP|Any CPU = Debug-5.0-IL2CPP|Any CPU
 		Debug|Any CPU = Debug|Any CPU
 		Release-3.11|Any CPU = Release-3.11|Any CPU
 		Release-4.0|Any CPU = Release-4.0|Any CPU
 		Release-4.1|Any CPU = Release-4.1|Any CPU
+		Release-5.0-IL2CPP|Any CPU = Release-5.0-IL2CPP|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
@@ -23,6 +27,7 @@ Global
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Debug-4.0|Any CPU.Build.0 = Debug-4.0|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Debug-4.1|Any CPU.ActiveCfg = Debug-4.1|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Debug-4.1|Any CPU.Build.0 = Debug-4.1|Any CPU
+		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Debug-5.0-IL2CPP|Any CPU.ActiveCfg = Debug-4.1|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release-3.11|Any CPU.ActiveCfg = Release-3.11|Any CPU
@@ -31,8 +36,21 @@ Global
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release-4.0|Any CPU.Build.0 = Release-4.0|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release-4.1|Any CPU.ActiveCfg = Release-4.1|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release-4.1|Any CPU.Build.0 = Release-4.1|Any CPU
+		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release-5.0-IL2CPP|Any CPU.ActiveCfg = Release-4.1|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{EAFFD607-EB56-4222-B97F-3FC9959DBC49}.Release|Any CPU.Build.0 = Release|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Debug-3.11|Any CPU.ActiveCfg = Debug|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Debug-4.0|Any CPU.ActiveCfg = Debug|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Debug-4.1|Any CPU.ActiveCfg = Debug|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Debug-5.0-IL2CPP|Any CPU.ActiveCfg = Debug|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Debug-5.0-IL2CPP|Any CPU.Build.0 = Debug|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Release-3.11|Any CPU.ActiveCfg = Release|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Release-4.0|Any CPU.ActiveCfg = Release|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Release-4.1|Any CPU.ActiveCfg = Release|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Release-5.0-IL2CPP|Any CPU.ActiveCfg = Release|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Release-5.0-IL2CPP|Any CPU.Build.0 = Release|Any CPU
+		{275CC511-C0C2-45DC-A772-3A027E5AE811}.Release|Any CPU.ActiveCfg = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE

@@ -3,8 +3,7 @@ param(
     [Parameter(Mandatory = $true)][string]$GameRoot,
     [Parameter(Mandatory = $true)][string]$TypeName,
     [Parameter(Mandatory = $true)][string]$CurrentNames,
-    [Parameter(Mandatory = $true)][string]$MapNames,
-    [Parameter(Mandatory = $true)][string]$UpdateNames
+    [Parameter(Mandatory = $true)][string]$MapNames
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,11 +20,9 @@ if ($null -eq $type) {
 
 $flags = [Reflection.BindingFlags]'Instance,Static,Public,NonPublic'
 $memberNames = @($type.GetProperties($flags).Name) + @($type.GetFields($flags).Name)
-$methodNames = @($type.GetMethods($flags).Name)
 
 $currentCandidates = $CurrentNames.Split(',')
 $mapCandidates = $MapNames.Split(',')
-$updateCandidates = $UpdateNames.Split(',')
 
 if (-not ($currentCandidates | Where-Object { $memberNames -ccontains $_ })) {
     throw "[$Name] Missing current-language member"
@@ -33,8 +30,8 @@ if (-not ($currentCandidates | Where-Object { $memberNames -ccontains $_ })) {
 if (-not ($mapCandidates | Where-Object { $memberNames -ccontains $_ })) {
     throw "[$Name] Missing locale-font map"
 }
-if (-not ($updateCandidates | Where-Object { $methodNames -ccontains $_ })) {
-    throw "[$Name] Missing font update method"
+if ($null -eq $type.GetMethod('AddLocaleUpdateListener', $flags, $null, [type[]]@([Action]), $null)) {
+    throw "[$Name] Missing locale update listener"
 }
 
 Write-Host "[$Name] LocaleManager contract OK" -ForegroundColor Green

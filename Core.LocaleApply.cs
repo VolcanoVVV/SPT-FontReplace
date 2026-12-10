@@ -2,12 +2,14 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-#if GAME_4_1
+#if IL2CPP
+using Il2CppInterop.Runtime;
+#endif
+#if GAME_4_1 || GAME_5_0
 using LocalizationManager = EFT.LocalizationManager;
 #else
 using LocalizationManager = LocaleManagerClass;
@@ -17,152 +19,309 @@ namespace FontReplace
 {
     public partial class FontReplacePlugin
     {
-        private bool TryLoadFontAsset(string bundleName, bool forceReload, out LoadedFont loaded)
+        private const int FontCacheCapacity = 4;
+        private long _fontCacheClock;
+        private string _activeWesternBundleName = string.Empty;
+#if !IL2CPP
+        private readonly Dictionary<string, (int InstanceId, long Length, DateTime LastWriteUtc, float BaseScale)> _residentRawFonts =
+            new Dictionary<string, (int, long, DateTime, float)>(StringComparer.OrdinalIgnoreCase);
+#endif
+
+        private IEnumerator LoadFontAsset(FontWork work, string picked, bool reload, Action<LoadedFont?> onLoaded)
         {
-            loaded = null!;
-            var picked = bundleName?.Trim() ?? string.Empty;
-            if (picked.Length == 0)
+            // Only the font worker loads fonts, including refreshes from F12.
+            if (!reload && _loadedFonts.TryGetValue(picked, out var cached) && cached.TmpFont != null)
             {
-                return false;
+                cached.LastUsed = ++_fontCacheClock;
+                onLoaded(cached);
+                yield break;
             }
 
-            if (!string.Equals(Path.GetFileName(picked), picked, StringComparison.Ordinal) ||
-                picked.IndexOfAny(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }) >= 0)
+            var path = ResolveFontPath(picked);
+            if (path == null)
             {
-                Logger.LogError("[FontReplace] 拒绝不安全的字体包路径: " + picked);
-                return false;
+                yield break;
             }
 
-            if (!forceReload && _loadedFonts.TryGetValue(picked, out loaded))
+            var stamp = new FileInfo(path);
+            if (_loadedFonts.TryGetValue(picked, out cached) && cached.TmpFont != null &&
+                cached.FileLength == stamp.Length && cached.LastWriteUtc == stamp.LastWriteTimeUtc)
             {
-                return loaded.TmpFont != null;
+                cached.LastUsed = ++_fontCacheClock;
+                onLoaded(cached);
+                yield break;
+            }
+
+            if (IsRawFontFile(path))
+            {
+#if IL2CPP
+                onLoaded(ReadRawFontAsset(path, picked, stamp));
+#else
+                onLoaded(TryReuseResidentRawFont(picked, stamp) ?? ReadRawFontAsset(path, picked, stamp));
+#endif
+                yield break;
             }
 
             AssetBundle? bundle = null;
             try
             {
-                var fontDir = Path.GetFullPath(Path.Combine(pluginDir, FontDirName));
-                var bundlePath = Path.GetFullPath(Path.Combine(fontDir, picked));
-                var expectedPrefix = fontDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if (!bundlePath.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(bundlePath))
+#if IL2CPP
+                // The synchronous ICall is absent in the current 5.0 player.
+                var request = AssetBundle.LoadFromFileAsync(path);
+                if (request != null)
                 {
-                    Logger.LogError("[FontReplace] 字体包不存在或路径不合法: " + bundlePath);
-                    return false;
-                }
-
-                bundle = AssetBundle.LoadFromFile(bundlePath);
-                if (bundle == null)
-                {
-                    Logger.LogError("[FontReplace] 加载 AssetBundle 失败: " + bundlePath);
-                    return false;
-                }
-
-                string expectedAssetName = Path.GetFileNameWithoutExtension(picked);
-                var asset = bundle.LoadAsset<TMP_FontAsset>(expectedAssetName);
-                if (asset == null)
-                {
-                    var assets = bundle.LoadAllAssets<TMP_FontAsset>();
-                    if (assets == null || assets.Length == 0)
+                    while (!request.isDone)
                     {
-                        Logger.LogError("[FontReplace] AssetBundle 中未找到 TMP_FontAsset: " + picked);
-                        return false;
+                        yield return null;
                     }
 
-                    asset = assets[0];
+                    bundle = request.assetBundle;
+                }
+#else
+                bundle = AssetBundle.LoadFromFile(path);
+#endif
+                if (bundle == null)
+                {
+                    Logger.LogWarning("[FontReplace] 无法打开字体包: " + path);
+                    yield break;
                 }
 
-                loaded = new LoadedFont
+                if (IsCurrentFontWork(work))
                 {
-                    TmpFont = asset,
-                    UnityFont = asset.sourceFontFile,
-                    BaseScale = asset.faceInfo.scale
-                };
-
-                _loadedFonts[picked] = loaded;
-                _replacementTmpFontIds.Add(asset.GetInstanceID());
-                if (loaded.UnityFont != null)
-                {
-                    _replacementUnityFontIds.Add(loaded.UnityFont.GetInstanceID());
+                    onLoaded(ReadFontAsset(bundle, picked, stamp));
                 }
-
-                Logger.LogInfo(
-                    "[FontReplace] 已加载字体资源: bundle=" + picked +
-                    ", asset=" + asset.name +
-                    ", family=" + asset.faceInfo.familyName +
-                    ", style=" + asset.faceInfo.styleName +
-                    ", atlas=" + asset.atlasPopulationMode);
-
-                if (loaded.UnityFont == null)
-                {
-                    Logger.LogWarning("[FontReplace] 字体包没有 sourceFontFile；TMP 可用，但旧版 Unity UI.Text 无法使用该字体。");
-                }
-
-                return true;
-            }
-            catch (Exception e)
-            {
-                Logger.LogError("[FontReplace] 加载字体包异常 (" + picked + "): " + e);
-                return false;
             }
             finally
             {
                 if (bundle != null)
                 {
-                    bundle.Unload(false);
+                    try
+                    {
+                        bundle.Unload(false);
+                    }
+                    catch (Exception e)
+                    {
+                        Logger.LogWarning("[FontReplace] 释放字体包容器失败 (" + picked + "): " + e);
+                    }
                 }
             }
         }
 
-        private void QueueFontScaleApply()
+        private string? ResolveFontPath(string picked)
         {
-            if (_fontScaleApplyPending)
+            if (!string.Equals(Path.GetFileName(picked), picked, StringComparison.Ordinal) ||
+                picked.IndexOfAny(new[] { Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar }) >= 0)
+            {
+                Logger.LogWarning("[FontReplace] 拒绝不安全的字体路径: " + picked);
+                return null;
+            }
+
+            var fontDir = Path.GetFullPath(Path.Combine(pluginDir, FontDirName));
+            var path = Path.GetFullPath(Path.Combine(fontDir, picked));
+            var prefix = fontDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) || !File.Exists(path))
+            {
+                Logger.LogWarning("[FontReplace] 字体文件不存在或路径不合法: " + path);
+                return null;
+            }
+
+            return path;
+        }
+
+        private LoadedFont? ReadFontAsset(AssetBundle bundle, string picked, FileInfo stamp)
+        {
+            string expectedAssetName = Path.GetFileNameWithoutExtension(picked);
+#if IL2CPP
+            var asset = bundle.LoadAsset(expectedAssetName, Il2CppType.Of<TMP_FontAsset>())?.TryCast<TMP_FontAsset>();
+            if (asset == null)
+            {
+                var assets = bundle.LoadAllAssets(Il2CppType.Of<TMP_FontAsset>());
+                if (assets == null || assets.Length == 0)
+                {
+                    Logger.LogError("[FontReplace] AssetBundle 中未找到 TMP_FontAsset: " + picked);
+                    return null;
+                }
+
+                asset = assets[0]?.TryCast<TMP_FontAsset>();
+                if (asset == null)
+                {
+                    Logger.LogError("[FontReplace] AssetBundle 中的字体资产类型无效: " + picked);
+                    return null;
+                }
+            }
+
+            if (!HasRenderableFontResources(asset))
+            {
+                var source = asset.sourceFontFile;
+                if (source == null)
+                {
+                    Logger.LogError("[FontReplace] 字体包缺少可用的 TMP 图集或材质，也没有可用于重建的源字体: " + picked);
+                    return null;
+                }
+
+                var rebuilt = TMP_FontAsset.CreateFontAsset(source);
+                if (rebuilt == null)
+                {
+                    Logger.LogError("[FontReplace] 无法从源字体重建 TMP 字体: " + picked);
+                    return null;
+                }
+
+                if (!HasRenderableFontResources(rebuilt))
+                {
+                    UnityEngine.Object.Destroy(rebuilt);
+                    Logger.LogError("[FontReplace] 重建的 TMP 字体缺少可用的图集或材质: " + picked);
+                    return null;
+                }
+
+                rebuilt.name = asset.name;
+                asset = rebuilt;
+                Logger.LogInfo("[FontReplace] 已从源字体重建兼容 5.0 的 TMP 图集和材质: " + picked);
+            }
+#else
+            var asset = bundle.LoadAsset<TMP_FontAsset>(expectedAssetName);
+            if (asset == null)
+            {
+                var assets = bundle.LoadAllAssets<TMP_FontAsset>();
+                if (assets == null || assets.Length == 0)
+                {
+                    Logger.LogError("[FontReplace] AssetBundle 中未找到 TMP_FontAsset: " + picked);
+                    return null;
+                }
+
+                asset = assets[0];
+            }
+#endif
+
+            var sourceFont = asset.sourceFontFile;
+            if (sourceFont == null)
+            {
+                Logger.LogWarning("[FontReplace] 字体包没有 sourceFontFile；TMP 可用，但旧版 Unity UI.Text 无法使用该字体。");
+            }
+
+            return RegisterLoadedFont(picked, stamp, asset, sourceFont, "AssetBundle");
+        }
+
+        private LoadedFont RegisterLoadedFont(string picked, FileInfo stamp, TMP_FontAsset asset, Font? sourceFont, string sourceKind)
+        {
+            var loaded = new LoadedFont
+            {
+                TmpFont = asset,
+                UnityFont = sourceFont,
+                BaseScale = asset.faceInfo.scale,
+                FileLength = stamp.Length,
+                LastWriteUtc = stamp.LastWriteTimeUtc
+            };
+
+            Logger.LogInfo(
+                "[FontReplace] 已加载字体资源: source=" + sourceKind +
+                ", file=" + picked +
+                ", asset=" + asset.name +
+                ", family=" + asset.faceInfo.familyName +
+                ", style=" + asset.faceInfo.styleName +
+                ", atlas=" + asset.atlasPopulationMode);
+
+            return loaded;
+        }
+
+        private void CommitFontCache(string picked, LoadedFont loaded)
+        {
+            loaded.LastUsed = ++_fontCacheClock;
+            _loadedFonts[picked] = loaded;
+#if !IL2CPP
+            if (IsRawFontFile(picked))
+            {
+                _residentRawFonts[picked] = (loaded.TmpFont.GetInstanceID(), loaded.FileLength, loaded.LastWriteUtc, loaded.BaseScale);
+            }
+#endif
+            TrimFontCache(picked);
+        }
+
+#if !IL2CPP
+        private LoadedFont? TryReuseResidentRawFont(string picked, FileInfo stamp)
+        {
+            if (!_residentRawFonts.TryGetValue(picked, out var previous) ||
+                previous.Length != stamp.Length || previous.LastWriteUtc != stamp.LastWriteTimeUtc)
+            {
+                return null;
+            }
+
+            // Unity may still own an evicted atlas through inactive text and submeshes.
+            // Resolve the existing asset without holding a managed reference that keeps it alive.
+            var asset = Resources.InstanceIDToObject(previous.InstanceId) as TMP_FontAsset;
+            if (asset == null || !HasRenderableFontResources(asset))
+            {
+                _residentRawFonts.Remove(picked);
+                return null;
+            }
+
+            return new LoadedFont
+            {
+                TmpFont = asset,
+                BaseScale = previous.BaseScale,
+                FileLength = previous.Length,
+                LastWriteUtc = previous.LastWriteUtc
+            };
+        }
+#endif
+
+        private void TrimFontCache(string loadedBundle)
+        {
+            if (_loadedFonts.Count <= FontCacheCapacity)
             {
                 return;
             }
 
-            _fontScaleApplyPending = true;
-            StartCoroutine(ApplyFontScaleAtEndOfFrame());
+            string? oldestBundle = null;
+            long oldest = long.MaxValue;
+            foreach (var pair in _loadedFonts)
+            {
+                if (!string.Equals(pair.Key, loadedBundle, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(pair.Key, _activeBundleName, StringComparison.OrdinalIgnoreCase) &&
+                    !string.Equals(pair.Key, _activeWesternBundleName, StringComparison.OrdinalIgnoreCase) &&
+                    pair.Value.LastUsed < oldest)
+                {
+                    oldestBundle = pair.Key;
+                    oldest = pair.Value.LastUsed;
+                }
+            }
+
+            // Drop our cache reference. Scene objects can still own the font and atlas.
+            if (oldestBundle != null)
+            {
+                _loadedFonts.Remove(oldestBundle);
+            }
         }
 
-        private IEnumerator ApplyFontScaleAtEndOfFrame()
+        private static bool HasRenderableFontResources(TMP_FontAsset asset)
         {
-            yield return WaitEndOfFrame;
-            _fontScaleApplyPending = false;
-
-            ApplyFontScaleToAsset();
-            RefreshReplacementFontTexts();
+            var atlases = asset.atlasTextures;
+            var material = asset.material;
+            var shader = material != null ? material.shader : null;
+            return atlases != null && atlases.Length > 0 && atlases[0] != null &&
+                material != null && shader != null && shader.isSupported &&
+                material.mainTexture == atlases[0];
         }
 
-        private void ApplyFontScaleToAsset()
+        private bool ApplyFontScaleToAsset()
         {
             if (_replacementFontAsset == null ||
                 !_fontProfiles.TryGetValue(_activeLocaleKey, out var profile) ||
-                !_loadedFonts.TryGetValue(_activeBundleName, out var loaded))
+                _activeLoadedFont == null)
             {
-                return;
+                return false;
             }
 
-            var faceInfo = _replacementFontAsset.faceInfo;
-            faceInfo.scale = loaded.BaseScale * profile.Scale.Value;
-            _replacementFontAsset.faceInfo = faceInfo;
-        }
-
-        private void RefreshReplacementFontTexts()
-        {
-            if (_replacementFontAsset == null)
+            var scaledFont = _activeLoadedFont.TmpFont;
+            var faceInfo = scaledFont.faceInfo;
+            var scale = _activeLoadedFont.BaseScale * profile.Scale.Value;
+            if (faceInfo.scale == scale || float.IsNaN(scale) || float.IsInfinity(scale))
             {
-                return;
+                return false;
             }
 
-            var texts = Resources.FindObjectsOfTypeAll<TMP_Text>();
-            for (int i = 0; i < texts.Length; i++)
-            {
-                var text = texts[i];
-                if (text != null && text.font == _replacementFontAsset)
-                {
-                    text.havePropertiesChanged = true;
-                }
-            }
+            faceInfo.scale = scale;
+            scaledFont.faceInfo = faceInfo;
+            return true;
         }
 
         private void RegisterLocaleListener()
@@ -180,18 +339,23 @@ namespace FontReplace
             var unsubscribe = LocaleManagerCompat.TrySubscribeLocaleUpdate(localeManager, OnLocaleUpdated, Logger);
             _hasLocaleListener = unsubscribe != null;
             _unsubscribeLocaleUpdate = unsubscribe ?? delegate { };
-            ApplyConfiguredFont(localeManager, LocaleManagerCompat.GetCurrentLanguage(localeManager), "initial", false);
+            ObserveLocale(localeManager, "initial");
         }
 
         private void RegisterSceneListener()
         {
+#if IL2CPP
+            System.Action<Scene, LoadSceneMode> callback = OnSceneLoaded;
+            _sceneLoadedHandler = callback;
+            SceneManager.add_sceneLoaded(_sceneLoadedHandler);
+#else
             SceneManager.sceneLoaded += OnSceneLoaded;
+#endif
             _sceneListenerRegistered = true;
         }
 
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            ClearHandledTextCaches();
             PruneOriginalFontCaches();
 
             var localeManager = LocaleManagerCompat.GetInstance(Logger);
@@ -204,11 +368,11 @@ namespace FontReplace
                     _unsubscribeLocaleUpdate = unsubscribe ?? delegate { };
                 }
 
-                ApplyConfiguredFont(localeManager, LocaleManagerCompat.GetCurrentLanguage(localeManager), "sceneLoaded", false);
+                ObserveLocale(localeManager, "sceneLoaded");
             }
             else if (_isLocaleFontActive)
             {
-                ApplyDefaultFontAndRefresh("sceneLoaded(noLocaleManager)");
+                QueueFontRefresh("sceneLoaded");
             }
         }
 
@@ -217,193 +381,95 @@ namespace FontReplace
             var localeManager = LocaleManagerCompat.GetInstance(Logger);
             if (localeManager != null)
             {
-                ApplyConfiguredFont(localeManager, LocaleManagerCompat.GetCurrentLanguage(localeManager), "localeUpdated", false);
+                ObserveLocale(localeManager, "localeUpdated");
             }
         }
 
-        private void ApplyConfiguredFontForCurrentLocale(string reason, bool forceReload)
+        private void ObserveLocale(LocalizationManager localeManager, string reason)
         {
-            var localeManager = LocaleManagerCompat.GetInstance(Logger);
-            string rawLocale = localeManager != null
-                ? LocaleManagerCompat.GetCurrentLanguage(localeManager)
-                : _currentLocaleRaw;
-
-            if (string.IsNullOrWhiteSpace(rawLocale))
-            {
-                Logger.LogWarning("[FontReplace] 无法确定当前游戏语言，暂不应用字体。");
-                return;
-            }
-
-            ApplyConfiguredFont(localeManager, rawLocale, reason, forceReload);
+            _currentLocaleRaw = LocaleManagerCompat.GetCurrentLanguage(localeManager);
+            _currentLocaleKey = NormalizeLocaleKey(_currentLocaleRaw);
+            QueueFontRefresh(reason);
         }
 
-        private void ApplyConfiguredFont(LocalizationManager? localeManager, string rawLocale, string reason, bool forceReload)
+        private bool SetActiveFont(LocalizationManager? localeManager, string rawLocale, string picked, LoadedFont? loaded,
+            string westernName, LoadedFont? western, bool useOriginalEnglish)
         {
-            string normalizedLocale = NormalizeLocaleKey(rawLocale);
-            _currentLocaleRaw = rawLocale;
-            _currentLocaleKey = normalizedLocale;
-            ApplyConfigUiLocalization(normalizedLocale);
+            var previousReplacement = _replacementFontAsset;
+            bool changed = !_isLocaleFontActive || _activeLoadedFont?.TmpFont != loaded?.TmpFont ||
+                !string.Equals(_activeLocaleRaw, rawLocale, StringComparison.OrdinalIgnoreCase);
+            _activeLoadedFont = loaded;
+            _replacementUnityFont = loaded?.UnityFont;
+            _activeLocaleRaw = rawLocale;
+            _activeLocaleKey = NormalizeLocaleKey(rawLocale);
+            _activeBundleName = loaded != null ? picked : string.Empty;
+            _activeWesternBundleName = western != null ? westernName : string.Empty;
 
-            if (!_modEnabled.Value)
+            if (changed && localeManager != null && loaded != null)
             {
-                DeactivateFontOverride(localeManager, reason + "(disabled)");
-                return;
+                ConfigureFallbacks(localeManager, rawLocale, loaded.TmpFont);
             }
 
-            if (_isApplying)
-            {
-                Logger.LogDebug("[FontReplace] 跳过重复字体应用: " + reason);
-                return;
-            }
+            var english = useOriginalEnglish && localeManager != null
+                ? LocaleManagerCompat.TryGetLocaleFont(localeManager, EnglishLocaleKey)
+                : null;
+            var languageFont = loaded?.TmpFont;
+            _replacementFontAsset = GetMixedFont(english, useOriginalEnglish, western?.WesternGlyphs, languageFont);
+            _isLocaleFontActive = _replacementFontAsset != null;
 
-            if (!_fontProfiles.TryGetValue(normalizedLocale, out var profile) ||
-                string.IsNullOrWhiteSpace(profile.Bundle.Value))
-            {
-                DeactivateFontOverride(localeManager, reason + "(noProfile)");
-                return;
-            }
-
-            if (!TryLoadFontAsset(profile.Bundle.Value, forceReload, out var loaded))
-            {
-                Logger.LogWarning("[FontReplace] 当前语言字体包加载失败，保留上一次有效状态: locale=" + rawLocale);
-                if (!string.Equals(_activeLocaleKey, normalizedLocale, StringComparison.OrdinalIgnoreCase))
-                {
-                    DeactivateFontOverride(localeManager, reason + "(loadFailed)");
-                }
-                return;
-            }
-
-            _isApplying = true;
-            try
-            {
-                CacheOriginalDefaultFonts();
-
-                if (localeManager != null &&
-                    _isLocaleFontActive &&
-                    !string.Equals(_activeLocaleRaw, rawLocale, StringComparison.OrdinalIgnoreCase))
-                {
-                    RestoreLocaleFontMapping(localeManager, _activeLocaleRaw);
-                }
-
-                _replacementFontAsset = loaded.TmpFont;
-                _replacementUnityFont = loaded.UnityFont;
-                _activeLocaleKey = normalizedLocale;
-                _activeLocaleRaw = rawLocale;
-                _activeBundleName = profile.Bundle.Value;
-                _isLocaleFontActive = true;
-
-                if (localeManager != null)
-                {
-                    CaptureOriginalLocaleFont(localeManager, rawLocale);
-                    ConfigureFallbacks(localeManager, rawLocale, loaded.TmpFont);
-                    LocaleManagerCompat.TrySetLocaleFont(localeManager, rawLocale, loaded.TmpFont, Logger);
-                    LocaleManagerCompat.TryApplyLocaleInternal(localeManager, rawLocale, Logger);
-                }
-
-                ApplyFontScaleToAsset();
-                ClearHandledTextCaches();
-                ApplyDefaultFontAndRefresh(reason);
-                Logger.LogInfo("[FontReplace] 已应用语言字体: locale=" + rawLocale + ", bundle=" + profile.Bundle.Value);
-            }
-            catch (Exception e)
-            {
-                Logger.LogError("[FontReplace] 应用语言字体失败: locale=" + rawLocale + ", error=" + e);
-                try
-                {
-                    DeactivateFontOverride(localeManager, reason + "(exception)");
-                }
-                catch (Exception restoreError)
-                {
-                    Logger.LogError("[FontReplace] 应用失败后的字体恢复也失败: " + restoreError);
-                }
-            }
-            finally
-            {
-                _isApplying = false;
-            }
+            bool scaled = ApplyFontScaleToAsset();
+            return scaled || (changed && previousReplacement == _replacementFontAsset);
         }
 
-        private void CaptureOriginalLocaleFont(LocalizationManager localeManager, string rawLocale)
+        private void ClearActiveFont()
         {
-            if (_originalLocaleFonts.ContainsKey(rawLocale) || _localeFontKeysOriginallyMissing.Contains(rawLocale))
-            {
-                return;
-            }
-
-            var original = LocaleManagerCompat.TryGetLocaleFont(localeManager, rawLocale);
-            if (original != null && !_replacementTmpFontIds.Contains(original.GetInstanceID()))
-            {
-                _originalLocaleFonts[rawLocale] = original;
-            }
-            else
-            {
-                _localeFontKeysOriginallyMissing.Add(rawLocale);
-            }
-        }
-
-        private void RestoreLocaleFontMapping(LocalizationManager localeManager, string rawLocale)
-        {
-            if (string.IsNullOrWhiteSpace(rawLocale))
-            {
-                return;
-            }
-
-            if (_originalLocaleFonts.TryGetValue(rawLocale, out var original))
-            {
-                LocaleManagerCompat.TrySetLocaleFont(localeManager, rawLocale, original, Logger);
-            }
-            else if (_localeFontKeysOriginallyMissing.Contains(rawLocale))
-            {
-                LocaleManagerCompat.TryRemoveLocaleFont(localeManager, rawLocale, Logger);
-            }
-        }
-
-        private void DeactivateFontOverride(LocalizationManager? localeManager, string reason)
-        {
-            if (!_isLocaleFontActive)
-            {
-                return;
-            }
-
-            string previousLocale = _activeLocaleRaw;
-            if (localeManager != null)
-            {
-                RestoreLocaleFontMapping(localeManager, previousLocale);
-            }
-
-            RestoreOriginalFonts();
             _isLocaleFontActive = false;
+            _activeLoadedFont = null;
+            _replacementFontAsset = null;
+            _replacementUnityFont = null;
             _activeLocaleKey = string.Empty;
             _activeLocaleRaw = string.Empty;
             _activeBundleName = string.Empty;
-            ClearHandledTextCaches();
-
-            if (localeManager != null)
-            {
-                string currentLocale = LocaleManagerCompat.GetCurrentLanguage(localeManager);
-                LocaleManagerCompat.TryApplyLocaleInternal(localeManager, currentLocale, Logger);
-            }
-
-            Logger.LogInfo("[FontReplace] 已恢复游戏原版字体 (" + reason + ")");
+            _activeWesternBundleName = string.Empty;
+            ClearMixedFont();
         }
 
         private void ConfigureFallbacks(LocalizationManager localeManager, string rawLocale, TMP_FontAsset fontAsset)
         {
+#if IL2CPP
+            if (fontAsset.fallbackFontAssetTable == null)
+            {
+                fontAsset.fallbackFontAssetTable = new Il2CppSystem.Collections.Generic.List<TMP_FontAsset>();
+            }
+
+            var fallbacks = fontAsset.fallbackFontAssetTable;
+            var existing = new HashSet<int>();
+            for (int i = 0; i < fallbacks.Count; i++)
+            {
+                var fallback = fallbacks[i];
+                if (fallback != null)
+                {
+                    existing.Add(fallback.GetInstanceID());
+                }
+            }
+#else
             if (fontAsset.fallbackFontAssetTable == null)
             {
                 fontAsset.fallbackFontAssetTable = new List<TMP_FontAsset>();
             }
 
+            var fallbacks = fontAsset.fallbackFontAssetTable;
             var existing = new HashSet<int>();
-            foreach (var fallback in fontAsset.fallbackFontAssetTable)
+            foreach (var fallback in fallbacks)
             {
                 if (fallback != null)
                 {
                     existing.Add(fallback.GetInstanceID());
                 }
             }
+#endif
 
-            AddFallback(_originalLocaleFonts.TryGetValue(rawLocale, out var original) ? original : null);
+            AddFallback(LocaleManagerCompat.TryGetLocaleFont(localeManager, rawLocale));
             AddFallback(LocaleManagerCompat.TryGetLocaleFont(localeManager, EnglishLocaleKey));
             AddFallback(LocaleManagerCompat.TryGetLocaleFont(localeManager, RussianLocaleKey));
 
@@ -411,94 +477,15 @@ namespace FontReplace
             {
                 if (fallback != null && fallback != fontAsset && existing.Add(fallback.GetInstanceID()))
                 {
-                    fontAsset.fallbackFontAssetTable.Add(fallback);
+                    fallbacks.Add(fallback);
                 }
             }
-        }
-
-        private void ApplyDefaultFontAndRefresh(string reason)
-        {
-            if (!_modEnabled.Value || !_isLocaleFontActive || _replacementFontAsset == null)
-            {
-                return;
-            }
-
-            CacheOriginalDefaultFonts();
-
-            var settings = TMP_Settings.instance;
-            if (settings != null)
-            {
-                var field = typeof(TMP_Settings).GetField("m_defaultFontAsset", BindingFlags.Instance | BindingFlags.NonPublic);
-                if (field != null)
-                {
-                    field.SetValue(settings, _replacementFontAsset);
-                }
-                else
-                {
-                    var property = typeof(TMP_Settings).GetProperty("defaultFontAsset", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
-                    if (property != null && property.CanWrite)
-                    {
-                        property.SetValue(settings, _replacementFontAsset, null);
-                    }
-                }
-            }
-
-            int updated = 0;
-            var tmpTexts = Resources.FindObjectsOfTypeAll<TMP_Text>();
-            for (int i = 0; i < tmpTexts.Length; i++)
-            {
-                var text = tmpTexts[i];
-                if (text == null || IsExcludedFontScope(text.transform))
-                {
-                    continue;
-                }
-
-                CacheOriginalFontIfNeeded(text);
-                var target = ShouldKeepOriginalFont(text.text) ? GetOriginalFont(text) : _replacementFontAsset;
-                if (target != null && text.font != target)
-                {
-                    text.font = target;
-                    text.havePropertiesChanged = true;
-                    updated++;
-                }
-            }
-
-            var uiTexts = Resources.FindObjectsOfTypeAll<Text>();
-            if (_replacementUnityFont != null)
-            {
-                for (int i = 0; i < uiTexts.Length; i++)
-                {
-                    var text = uiTexts[i];
-                    if (text == null || IsExcludedFontScope(text.transform))
-                    {
-                        continue;
-                    }
-
-                    CacheOriginalFontIfNeeded(text);
-                    var target = ShouldKeepOriginalFont(text.text) ? GetOriginalFont(text) : _replacementUnityFont;
-                    if (target != null && text.font != target)
-                    {
-                        text.font = target;
-                        updated++;
-                    }
-                }
-            }
-
-            Logger.LogInfo("[FontReplace] 已刷新文本组件数量=" + updated + " (" + reason + ")");
-        }
-
-        private void ClearHandledTextCaches()
-        {
-            _handledTmpContent.Clear();
-            _handledUiContent.Clear();
-            _handledTmpKeepOriginal.Clear();
-            _handledUiKeepOriginal.Clear();
         }
 
         private static string NormalizeLocaleKey(string? locale)
         {
             string value = (locale ?? string.Empty).Trim().Replace('_', '-').ToLowerInvariant();
-            if (value == "ch" || value == "cn" || value.StartsWith("zh", StringComparison.Ordinal))
+            if (value == "ch" || value == "cn" || value == "zh" || value.StartsWith("zh-", StringComparison.Ordinal))
             {
                 return ChineseLocaleKey;
             }
@@ -519,8 +506,22 @@ namespace FontReplace
                 return KoreanLocaleKey;
             }
 
-            int separator = value.IndexOf('-');
-            return separator > 0 ? value.Substring(0, separator) : value;
+            // Keep separate game profiles for locales such as es and es-mx.
+            foreach (string part in value.Split('-'))
+            {
+                if (part.Length == 0 || part.Length > 8)
+                {
+                    return string.Empty;
+                }
+                foreach (char character in part)
+                {
+                    if ((character < 'a' || character > 'z') && (character < '0' || character > '9'))
+                    {
+                        return string.Empty;
+                    }
+                }
+            }
+            return value;
         }
 
         private static string LocaleFromSystemLanguage(SystemLanguage language)
