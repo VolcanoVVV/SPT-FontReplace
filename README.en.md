@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-<img src="assets/FontReplaced-Mod-Icon.png" alt="Volcano Font Replacer mod icon" width="240">
+<img src="assets/FontReplacer-Mod-Icon.png" alt="Volcano Font Replacer mod icon" width="240">
 
 Volcano Font Replacer is a multilingual BepInEx font mod for SPT (Escape from Tarkov). It detects the current game language and applies the font choices and scale saved for that language.
 

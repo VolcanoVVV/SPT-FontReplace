@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)
 
-<img src="assets/FontReplaced-Mod-Icon.png" alt="Volcano Font Replacer 模组图标" width="240">
+<img src="assets/FontReplacer-Mod-Icon.png" alt="Volcano Font Replacer 模组图标" width="240">
 
 面向 SPT/Escape from Tarkov 的 BepInEx 多语言字体切换插件。插件会读取游戏当前语言，并自动应用该语言选定的字体和缩放设置。
 
