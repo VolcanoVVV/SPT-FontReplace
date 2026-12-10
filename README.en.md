@@ -16,9 +16,11 @@ Volcano Font Replacer is a multilingual BepInEx font mod for SPT (Escape from Ta
 | Japanese | `jp`, `ja`, `ja-*` |
 | Korean | `kr`, `ko`, `ko-*` |
 
-Each game language saves its own **Font**, **Font Scale**, **Western Font**, and **Use Original English Font** settings. Changing the game language applies the corresponding profile and updates the settings shown in F12. The mod title in F12 is 「火山家的字体更换」 in Chinese and `Volcano-FontReplacer` in all other languages. F12 labels are localized for the five languages in the table and use English for other languages. Other game locales get their own profiles on first use, so `es` and `es-mx` can have different settings.
+F12 shows **Font**, **Western Font**, **Font Size**, and **Use Original English Letters and Digits** in that order. The separate **Western Font** picker is available for Chinese, Japanese, Korean, Russian, and Thai. In English and other Latin-script interfaces, choose your custom font with **Font**.
 
-For Latin letters, digits, and related punctuation, the mod tries the original English font when enabled, then your chosen Western font, then the main font for the current language. Chinese, Japanese, Korean, and Cyrillic glyphs use the main font and its fallbacks. Leave **Font** empty to keep each text component's original font as a fallback while replacing only Western glyphs. **Font Scale** adjusts the selected main font.
+Each game language saves its own font settings. Changing the game language applies the corresponding profile and updates the settings shown in F12. The mod title in F12 is 「火山家的字体更换」 in Chinese and `Volcano-FontReplacer` in all other languages. F12 labels are localized for the five languages in the table and use English for other languages. Other game locales get their own profiles on first use, so `es` and `es-mx` can have different settings.
+
+For Latin letters, digits, and related punctuation, the mod tries the original English font when enabled, then your chosen Western font, then the main font for the current language. Chinese, Japanese, Korean, and Cyrillic glyphs use the main font and its fallbacks. Leave **Font** empty to keep each text component's original font as a fallback. **Font Size** scales the selected main font.
 
 ## Installation
 
@@ -122,4 +124,4 @@ Use `GamePluginPath` to select the game plugin directory. The Mono build also su
 
 ## Limitations
 
-Mixed-font rendering applies to TextMesh Pro. **Use Original English Font** is off by default for every language. When enabled, original Western glyphs retain the text component's spacing and compatible material presets. **Font Scale** applies to the selected main font.
+Mixed-font rendering applies to TextMesh Pro. **Use Original English Letters and Digits** is off by default for every language. When enabled, original Western glyphs retain the text component's spacing and compatible material presets. **Font Size** scales the selected main font.

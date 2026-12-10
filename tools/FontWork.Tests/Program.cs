@@ -77,8 +77,13 @@ namespace FontReplace
             plugin._currentLocaleRaw = "es-mx";
             plugin.QueueFontRefresh("localeUpdated", cancelCurrent: true);
             plugin.Finish();
-            Check(plugin._applied == "latin-american" && plugin._appliedWestern == "latin-mx",
-                "The new locale must apply its own pair of fonts");
+            Check(plugin._applied == "latin-american" && plugin._activeWesternFont == null,
+                "A Latin-script locale applies its main font and ignores legacy Western selections");
+            var latinProfile = plugin._fontProfiles["es-mx"];
+            plugin.QueueFontSelection(latinProfile, "unavailable-western", reload: false, western: true);
+            plugin.Finish();
+            Check(latinProfile.WesternBundle.Value == "latin-mx" && plugin._activeWesternFont == null,
+                "An unavailable Western picker must preserve saved data and leave the font unapplied");
             Check(plugin.WesternSaved == "latin" && !plugin._savedChoices.Contains("obsolete-western"),
                 "A superseded Western selection must not affect either locale");
             plugin._currentLocaleRaw = "ch";
@@ -86,6 +91,10 @@ namespace FontReplace
             plugin.Finish();
             Check(plugin._applied == "chinese" && plugin._appliedWestern == "latin",
                 "Changing back to the first locale must restore its saved font pair");
+            Check(new[] { "ch", "jp", "kr", "ru", "th" }.All(SupportsSeparateWesternFont),
+                "Non-Latin game locales offer a separate Western font");
+            Check(new[] { "en", "es-mx", "fr", "ge", "vi" }.All(locale => !SupportsSeparateWesternFont(locale)),
+                "Latin-script game locales use one custom font picker");
             Console.WriteLine("Font work regression tests passed.");
         }
 
@@ -115,7 +124,7 @@ namespace FontReplace
 
         private FontReplacePlugin()
         {
-            var profile = new LanguageFontProfile();
+            var profile = new LanguageFontProfile("ch");
             profile.Bundle.Changed = value =>
             {
                 _savedChoices.Add(value);
@@ -127,7 +136,7 @@ namespace FontReplace
                 _observedSaveGuard |= _savingFontSelection;
             };
             _fontProfiles.Add("ch", profile);
-            _fontProfiles.Add("es-mx", new LanguageFontProfile());
+            _fontProfiles.Add("es-mx", new LanguageFontProfile("es-mx"));
             _fontProfiles["es-mx"].Bundle.Value = "latin-american";
             _fontProfiles["es-mx"].WesternBundle.Value = "latin-mx";
         }
@@ -199,8 +208,9 @@ namespace FontReplace
         private static string UiText(string key) => key;
         private static void ShowFontUiHint(string text, float seconds = 2) { }
 
-        private sealed class LanguageFontProfile
+        private sealed class LanguageFontProfile(string localeKey)
         {
+            public readonly string LocaleKey = localeKey;
             public readonly Entry<string> Bundle = new("old");
             public readonly Entry<string> WesternBundle = new(string.Empty);
             public readonly Entry<bool> UseOriginalEnglish = new(false);

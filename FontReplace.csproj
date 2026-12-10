@@ -3,9 +3,9 @@
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
     <Nullable>enable</Nullable>
-    <Version>1.4.0</Version>
-    <AssemblyVersion>1.4.0.0</AssemblyVersion>
-    <FileVersion>1.4.0.0</FileVersion>
+    <Version>1.4.1</Version>
+    <AssemblyVersion>1.4.1.0</AssemblyVersion>
+    <FileVersion>1.4.1.0</FileVersion>
     <DeployOnBuild Condition="'$(DeployOnBuild)' == ''">false</DeployOnBuild>
     <Configurations>Debug;Release;Debug-4.1;Debug-4.0;Debug-3.11;Release-4.1;Release-4.0;Release-3.11</Configurations>
   </PropertyGroup>

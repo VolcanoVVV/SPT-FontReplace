@@ -106,13 +106,13 @@ namespace FontReplace
             };
 
             profile.Bundle = BindLocalized(section, "字体切换", DefaultBundleName, null, localeKey + ".bundle",
-                new ConfigurationManagerAttributes { CustomDrawer = DrawFontBundlePicker, HideDefaultButton = true, Order = 0 });
+                new ConfigurationManagerAttributes { CustomDrawer = DrawFontBundlePicker, HideDefaultButton = true, Order = 3 });
             profile.Scale = BindLocalized(section, "字体缩放", 1.0f, new AcceptableValueRange<float>(0.5f, 2.0f),
                 localeKey + ".scale", new ConfigurationManagerAttributes { HideDefaultButton = false, Order = 1 });
             profile.WesternBundle = BindLocalized(section, "西文字体", DefaultBundleName, null, localeKey + ".western",
                 new ConfigurationManagerAttributes { CustomDrawer = DrawFontBundlePicker, HideDefaultButton = true, Order = 2 });
             profile.UseOriginalEnglish = BindLocalized(section, "使用原版英文字体", false, null, localeKey + ".originalEnglish",
-                new ConfigurationManagerAttributes { HideDefaultButton = false, Order = 3 });
+                new ConfigurationManagerAttributes { HideDefaultButton = false, Order = 0 });
 
             profile.Bundle.SettingChanged += OnLanguageBundleSettingChanged;
             profile.WesternBundle.SettingChanged += OnLanguageBundleSettingChanged;
@@ -169,6 +169,7 @@ namespace FontReplace
         {
             if (!_savingFontSelection && sender is ConfigEntryBase entry &&
                 _profileByEntry.TryGetValue(entry, out var profile) &&
+                (entry != profile.WesternBundle || SupportsSeparateWesternFont(profile.LocaleKey)) &&
                 string.Equals(profile.LocaleKey, _currentLocaleKey, StringComparison.OrdinalIgnoreCase))
             {
                 QueueFontRefresh("bundleChanged", cancelCurrent: true);
@@ -346,7 +347,8 @@ namespace FontReplace
             {
                 foreach (var setting in new[] { "bundle", "scale", "western", "originalEnglish" })
                 {
-                    _localizedUi[profile.LocaleKey + "." + setting].Browsable = profile.LocaleKey == _uiLocaleKey;
+                    _localizedUi[profile.LocaleKey + "." + setting].Browsable = profile.LocaleKey == _uiLocaleKey &&
+                        (setting != "western" || SupportsSeparateWesternFont(profile.LocaleKey));
                 }
             }
 
@@ -358,13 +360,13 @@ namespace FontReplace
                 SetUi(key + ".bundle", L("字体切换\n", "Font\n", "Шрифт\n", "フォント\n", "글꼴\n"),
                     L("从 Font 目录选择字体包、TTF 或 OTF。留空时使用游戏原版字体。", "Choose a font bundle, TTF or OTF from the Font folder. Leave empty to keep the game font.", "Выберите пакет шрифта, TTF или OTF из папки Font. Пустое значение сохраняет шрифт игры.", "Font フォルダーからフォントバンドル、TTF、OTF を選びます。空欄なら標準フォントを使用します。", "Font 폴더의 글꼴 번들, TTF 또는 OTF를 선택합니다. 비워 두면 게임 기본 글꼴을 사용합니다."),
                     ProfileCategory(key));
-                SetUi(key + ".scale", L("字体缩放", "Font Scale", "Масштаб шрифта", "フォント倍率", "글꼴 배율"),
+                SetUi(key + ".scale", L("字体尺寸", "Font Size", "Размер шрифта", "フォントサイズ", "글꼴 크기"),
                     L("调整当前语言所选字体的显示比例。", "Scale the main font selected for this game language.", "Масштабирует основной шрифт этого языка.", "この言語で選んだメインフォントの倍率を調整します。", "현재 언어에서 선택한 기본 글꼴의 배율을 조정합니다."),
                     ProfileCategory(key));
                 SetUi(key + ".western", L("西文字体", "Western Font", "Латинский шрифт", "欧文フォント", "서양 문자 글꼴"),
                     L("自选西文字体优先于当前语言字体，优先级低于原版英文字体。", "Use this font for Latin letters and digits after the original English font and before the main font.", "Используется для латиницы и цифр после оригинального английского шрифта и перед основным.", "英字と数字に、標準英語フォントの次、メインフォントより先に使用します。", "라틴 문자와 숫자에 게임 기본 영문 글꼴 다음, 기본 글꼴보다 먼저 사용합니다."),
                     ProfileCategory(key));
-                SetUi(key + ".originalEnglish", L("使用原版英文字体", "Use Original English Font", "Оригинальный английский шрифт", "標準英語フォントを使用", "게임 기본 영문 글꼴 사용"),
+                SetUi(key + ".originalEnglish", L("使用原版英文数字", "Use Original English Letters and Digits", "Оригинальные латинские буквы и цифры", "英字と数字に標準フォントを使用", "영문과 숫자에 게임 기본 글꼴 사용"),
                     L("优先用游戏原版英文字体显示西文和数字。", "Give the original English font first priority for Latin letters and digits.", "Приоритет оригинального английского шрифта для латиницы и цифр.", "英字と数字にゲーム標準英語フォントを優先します。", "라틴 문자와 숫자에 게임 기본 영문 글꼴을 우선합니다."),
                     ProfileCategory(key));
             }

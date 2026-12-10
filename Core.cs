@@ -26,7 +26,7 @@ namespace FontReplace
         private const string PluginGuid = "com.volcano.fontreplacer";
         private const string LegacyPluginGuid = "hiddenhiragi.Volcano.fontreplace";
         private const string PluginName = "Volcano Font Replacer";
-        private const string PluginVersion = "1.4.0";
+        private const string PluginVersion = "1.4.1";
 
         private const string ChineseLocaleKey = "ch";
         private const string EnglishLocaleKey = "en";

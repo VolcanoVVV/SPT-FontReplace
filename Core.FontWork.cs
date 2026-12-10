@@ -19,6 +19,10 @@ namespace FontReplace
         private bool _savingFontSelection;
         private int _fontWorkVersion;
 
+        // These game locale profiles use a non-Latin script for the main UI.
+        private static bool SupportsSeparateWesternFont(string localeKey) =>
+            localeKey == "ch" || localeKey == "jp" || localeKey == "kr" || localeKey == "ru" || localeKey == "th";
+
         private sealed class FontWork
         {
             public FontWork(string reason) => Reason = reason;
@@ -55,6 +59,11 @@ namespace FontReplace
 
         private void QueueFontSelection(LanguageFontProfile profile, string picked, bool reload, bool western = false)
         {
+            if (western && !SupportsSeparateWesternFont(profile.LocaleKey))
+            {
+                return;
+            }
+
             _fontWorkVersion++;
             _pendingFontSelection = new FontWork("ui")
             {
@@ -156,7 +165,9 @@ namespace FontReplace
             }
 
             work.Bundle = (work.Selection != null && !work.WesternSelection ? work.Bundle : profile?.Bundle.Value ?? string.Empty).Trim();
-            work.WesternBundle = (work.Selection != null && work.WesternSelection ? work.WesternBundle : profile?.WesternBundle.Value ?? string.Empty).Trim();
+            work.WesternBundle = SupportsSeparateWesternFont(localeKey)
+                ? (work.Selection != null && work.WesternSelection ? work.WesternBundle : profile?.WesternBundle.Value ?? string.Empty).Trim()
+                : string.Empty;
             bool enabled = _modEnabled.Value && !work.RestoreOnly;
             bool sharedFile = string.Equals(work.Bundle, work.WesternBundle, StringComparison.OrdinalIgnoreCase);
 
