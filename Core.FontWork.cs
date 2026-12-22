@@ -255,7 +255,7 @@ namespace FontReplace
                 work.ChangedActiveFont = _isLocaleFontActive || work.Font != null || work.WesternFont != null || originalEnglish;
                 if (enabled && (work.Font != null || work.WesternFont != null || originalEnglish))
                 {
-                    var localeManager = LocaleManagerCompat.GetInstance(Logger);
+                    var localeManager = GetLocaleManager();
                     work.InvalidateLayout = SetActiveFont(localeManager, work.RawLocale, work.Bundle, work.Font,
                         work.WesternBundle, work.WesternFont, originalEnglish);
                 }

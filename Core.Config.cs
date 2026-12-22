@@ -1,4 +1,5 @@
 using BepInEx.Configuration;
+using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
 using System;
 using System.Collections;
@@ -7,9 +8,6 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using UnityEngine;
-#if IL2CPP
-using BepInEx.Unity.IL2CPP;
-#endif
 
 namespace FontReplace
 {
@@ -25,7 +23,6 @@ namespace FontReplace
 
         private void InitConfig()
         {
-            MigrateLegacyConfig();
             _modEnabled = BindLocalized(
                 ModSection, "启用模组", true, null, "enabled",
                 new ConfigurationManagerAttributes { HideDefaultButton = false });
@@ -61,25 +58,6 @@ namespace FontReplace
             RebuildExclusionRules();
             ApplyConfigUiLocalization(_uiLocaleKey);
             ScanFontBundles(true);
-        }
-
-        private void MigrateLegacyConfig()
-        {
-            var path = Config.ConfigFilePath;
-            var legacyPath = Path.Combine(Path.GetDirectoryName(path)!, LegacyPluginGuid + ".cfg");
-            try
-            {
-                if (!File.Exists(path) && File.Exists(legacyPath))
-                {
-                    File.Copy(legacyPath, path, overwrite: false);
-                    Config.Reload();
-                    Logger.LogInfo("[FontReplace] 已迁移旧 GUID 的字体配置。");
-                }
-            }
-            catch (Exception e)
-            {
-                Logger.LogWarning("[FontReplace] 无法迁移旧 GUID 的字体配置: " + e.Message);
-            }
         }
 
         private ConfigEntry<T> BindLocalized<T>(
@@ -385,15 +363,11 @@ namespace FontReplace
 
         private void ApplyLocalizedPluginTitle()
         {
-#if IL2CPP
             var plugins = IL2CPPChainloader.Instance?.Plugins;
             if (plugins == null || !plugins.TryGetValue(PluginGuid, out var info))
             {
                 return;
             }
-#else
-            var info = Info;
-#endif
             var metadata = info?.Metadata;
             string title = _uiLocaleKey == ChineseLocaleKey ? "火山家的字体更换" : "Volcano-FontReplacer";
             if (metadata != null && metadata.Name != title)
@@ -450,7 +424,6 @@ namespace FontReplace
 
             try
             {
-#if IL2CPP
                 var plugins = IL2CPPChainloader.Instance?.Plugins;
                 if (plugins == null ||
                     !plugins.TryGetValue("com.bepis.bepinex.configurationmanager", out var plugin) ||
@@ -461,25 +434,6 @@ namespace FontReplace
 
                 var manager = plugin.Instance;
                 var managerType = manager.GetType();
-#else
-                Type? managerType = Type.GetType("ConfigurationManager.ConfigurationManager, ConfigurationManager", false);
-                if (managerType == null)
-                {
-                    foreach (var assembly in AppDomain.CurrentDomain.GetAssemblies())
-                    {
-                        if (string.Equals(assembly.GetName().Name, "ConfigurationManager", StringComparison.OrdinalIgnoreCase))
-                        {
-                            managerType = assembly.GetType("ConfigurationManager.ConfigurationManager", false);
-                            break;
-                        }
-                    }
-                }
-
-                if (managerType == null)
-                {
-                    yield break;
-                }
-#endif
 
                 var buildSettingList = managerType.GetMethod(
                     "BuildSettingList",
@@ -493,18 +447,7 @@ namespace FontReplace
                 }
 
                 EnsureConfigurationManagerTitlePatch(managerType);
-#if IL2CPP
                 buildSettingList.Invoke(manager, null);
-#else
-                var managers = Resources.FindObjectsOfTypeAll(managerType);
-                for (int i = 0; i < managers.Length; i++)
-                {
-                    if (managers[i] != null)
-                    {
-                        buildSettingList.Invoke(managers[i], null);
-                    }
-                }
-#endif
             }
             catch (Exception e)
             {

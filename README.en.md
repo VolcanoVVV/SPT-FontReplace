@@ -6,7 +6,7 @@
 
 Volcano Font Replacer is a multilingual BepInEx font mod for SPT (Escape from Tarkov). It detects the current game language and applies the font choices and scale saved for that language.
 
-> `4.1-legacy` preserves the multi-target project. 1.4.10 is the final 4.1 compatibility update. For the SPT 5.0 release, use [main](https://github.com/VolcanoVVV/SPT-FontReplace/tree/main).
+> `main` targets the SPT 5.0 release (IL2CPP) only. For SPT 3.11, 4.0 and 4.1 on Mono, see [4.1-legacy](https://github.com/VolcanoVVV/SPT-FontReplace/tree/4.1-legacy).
 
 ## Language profiles
 
@@ -31,7 +31,7 @@ For Latin letters, digits, and related punctuation, the mod tries the original E
 3. Add `.ttf` or `.otf` files, or Unity AssetBundles that contain a `TMP_FontAsset`, to the `Font` folder.
 4. Launch the game and press F12. Choose a font from the **Font** or **Western Font** dropdown, then click **Apply**. Click **Refresh** after adding new files.
 
-The plugin GUID is `com.volcano.fontreplacer`. On startup, the mod migrates `hiddenhiragi.Volcano.fontreplace.cfg` if the new configuration file does not exist yet.
+The plugin GUID is `com.volcano.fontreplacer`. When upgrading from 1.4.1 on SPT 5.0 BE, keep `BepInEx/config/com.volcano.fontreplacer.cfg` and the `Font` directory. Replace only the DLL.
 
 You can use individual TTF and OTF files directly from the mod folder. TextMesh Pro adds glyphs to its atlas as needed and can use the game's fallback fonts for missing glyphs. Keep source files in place while using them. Legacy `UnityEngine.UI.Text` components keep their game font when you import a TTF or OTF directly.
 
@@ -63,68 +63,26 @@ Separate values with semicolons, commas, or line breaks. Assembly and type match
 - Font paths accept filenames within the `Font` directory.
 - If a font fails to load, the active selection is preserved.
 - **Apply** queues changes for active text in loaded scenes and saves the selection after it has been applied.
-- Both builds replace individual text components within scope. The game manages its global TMP default font and localization font mappings.
+- The plugin replaces individual text components within scope. The game manages its global TMP default font and localization font mappings.
 - Harmony hooks cover TMP and legacy UGUI text components created or reused during gameplay.
 
-## Mono and IL2CPP builds
+## Build and verification
 
-Both runtimes share the font replacement logic. Conditional compilation adapts the plugin entry points and Unity and LocaleManager interop.
-
-- `FontReplace.csproj` targets BepInEx 5 on Mono for SPT 3.11, 4.0, and 4.1.
-- `FontReplace.IL2CPP.csproj` targets SPT 5.0 BE on BepInXDX 6 IL2CPP and .NET 10.
-- Both projects produce a file named `FontReplace.dll`. Install the build for your runtime in each game installation.
-
-The IL2CPP plugin uses an injected `MonoBehaviour` for coroutines and unload callbacks. It uses native interop types for delegates, typed AssetBundle loading, TMP fallback lists, and the LocaleManager font dictionary.
-
-## Build
-
-The Mono release configurations are `Release-3.11`, `Release-4.0`, and `Release-4.1`. If the default development installation is unavailable, pass your game path explicitly.
+Use the .NET 10 SDK. Start SPT 5.0 once to generate matching assemblies in `BepInEx/interop`. Run the following command in PowerShell 7.
 
 ```powershell
-dotnet build FontReplace.csproj -c Release-4.1 -p:GameVersionPath="D:\SPT-4.1"
+.\tools\Build-All.ps1 -Il2CppGamePath "D:\SPT-5.0"
 ```
 
-The 5.0 IL2CPP build requires the .NET 10 SDK and assemblies from the target installation's `BepInEx/core` and `BepInEx/interop` folders. Launch that installation once to generate the interop assemblies.
+The script builds Release, runs font switching and subtitle exclusion tests, and checks the text hooks and F12 reflection targets. Add `-Deploy` to copy the DLL to that game installation after the checks pass. The default output is `bin/IL2CPP/Release/net10.0/FontReplace.dll`.
+
+To build the DLL alone, run the following command.
 
 ```powershell
-dotnet build FontReplace.IL2CPP.csproj -c Release -p:GameVersionPath="D:\SPT-5.0"
+dotnet build FontReplace.sln -c Release -p:GameVersionPath="D:\SPT-5.0"
 ```
 
-The projects use the repository's default 4.1debug and 5.0debug development paths when available. The default outputs are listed below.
-
-| Build | Output |
-| --- | --- |
-| Mono 4.1 | `bin/Release-4.1/netstandard2.1/FontReplace.dll` |
-| IL2CPP 5.0 | `bin/IL2CPP/Release/net10.0/FontReplace.dll` |
-
-In Visual Studio, the `Release-4.1` and `Release-5.0-IL2CPP` solution configurations build their corresponding runtime projects.
-
-Build all four targets and run the release checks with this command.
-
-```powershell
-.\tools\Build-All.ps1
-```
-
-Use `-Game311`, `-Game40`, `-MonoGamePath`, and `-Il2CppGamePath` to override game paths. Add `-Deploy` to deploy the 4.1 and 5.0 builds after all checks pass.
-
-To copy a build to a game installation, enable deployment explicitly.
-
-```powershell
-dotnet build FontReplace.csproj -c Release-4.1 -p:DeployOnBuild=true
-dotnet build FontReplace.IL2CPP.csproj -c Release -p:DeployOnBuild=true
-```
-
-Use `GamePluginPath` to select the game plugin directory. The Mono build also supports `PackagePluginPath` for copying the DLL to a packaging directory.
-
-## Release checklist
-
-- Build all three Mono release configurations and the IL2CPP release configuration with zero warnings and errors.
-- Run `tools/Test-Compatibility.ps1` to check the LocaleManager contract for the three Mono targets. The typed IL2CPP build checks the 5.0 contract at compile time.
-- Run `dotnet run --project tools/FontWork.Tests -c Release` to verify that the font queue batches work across frames and handles applying, cancelling, and recovering from failed changes.
-- Check startup, language changes, font bundle changes, and scaling for all five localized profiles.
-- Check disabling and re-enabling the mod, along with invalid, empty, and damaged font bundles.
-- Check that the VolcanoSubtitle settings, filters, subtitles, danmaku, and 3D speech bubbles retain their fonts.
-- Include the README, changelog, license, and the licenses and attributions for any distributed fonts.
+In game, check language profiles, main and Western fonts, original English letters and digits, and font size. With Volcano-Subtitle installed, verify that changing the HUD font leaves story captions, combat subtitles, danmaku, 3D bubbles and previews unchanged.
 
 ## Limitations
 

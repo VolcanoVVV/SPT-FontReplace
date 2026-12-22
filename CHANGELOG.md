@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0 (SPT 5.0 IL2CPP)
+
+- main 仅构建 SPT 5.0 正式版。移除 Mono 工程、旧版字体加载补丁和跨版本条件编译。原多版本工程保留在 [4.1-legacy](https://github.com/VolcanoVVV/SPT-FontReplace/tree/4.1-legacy)。
+- 直接读取 EFT.LocalizationManager.Instance 和 Culture。保留 1.4.x 的插件 GUID、语言配置和字体目录，不再自动导入早期 hiddenhiragi 配置。
+- 沿用 Volcano-Subtitle 2.4.2 的独立字体排除规则，新增正式版 TMP、UGUI 和 F12 入口检查。
+
 ## 1.4.10 (4.1-legacy)
 
 - 保留原多版本工程，最后一次更新 SPT 4.1 兼容性。正式版 SPT 5.0 转到 main。

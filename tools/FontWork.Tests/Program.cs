@@ -220,7 +220,7 @@ namespace FontReplace
         private sealed class OriginalTmpFontRecord { public TMP_Text Text = new(); public TMP_Text Applied { get; set; } = new(); }
         private sealed class OriginalUiFontRecord { public UnityEngine.UI.Text Text = new(); }
         private sealed class FakeLogger { public void LogInfo(string text) { } public void LogError(string text) { } public void LogWarning(string text) { } }
-        private static class LocaleManagerCompat { public static object? GetInstance(FakeLogger logger) => null; }
+        private static object? GetLocaleManager() => null;
         private sealed class Entry<T>(T initial)
         {
             private T _value = initial;

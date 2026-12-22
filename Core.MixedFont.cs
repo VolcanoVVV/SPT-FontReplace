@@ -3,11 +3,7 @@ using System.Collections.Generic;
 using System.Text;
 using TMPro;
 using UnityEngine;
-#if IL2CPP
 using FontAssetList = Il2CppSystem.Collections.Generic.List<TMPro.TMP_FontAsset>;
-#else
-using FontAssetList = System.Collections.Generic.List<TMPro.TMP_FontAsset>;
-#endif
 
 namespace FontReplace
 {

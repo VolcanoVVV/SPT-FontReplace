@@ -6,10 +6,7 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>FontReplace</AssemblyName>
     <RootNamespace>FontReplace</RootNamespace>
-    <Version>1.4.10</Version>
-    <AssemblyVersion>1.4.10.0</AssemblyVersion>
-    <FileVersion>1.4.10.0</FileVersion>
-    <DefineConstants>$(DefineConstants);IL2CPP;GAME_5_0</DefineConstants>
+    <Version>1.5.0</Version>
     <GameVersionPath Condition="'$(GameVersionPath)' == '' And Exists('V:\EFToffline\EFToffline - 5.0debug')">V:\EFToffline\EFToffline - 5.0debug</GameVersionPath>
     <DeployOnBuild Condition="'$(DeployOnBuild)' == ''">false</DeployOnBuild>
     <OutputPath>bin\IL2CPP\$(Configuration)\</OutputPath>
@@ -84,8 +81,9 @@
     </Reference>
   </ItemGroup>
 
-  <Target Name="ValidateGameVersionPath" BeforeTargets="ResolveReferences" Condition="'$(GameVersionPath)' == ''">
-    <Error Text="GameVersionPath is not configured. Pass -p:GameVersionPath=&quot;path to the SPT 5.0 IL2CPP installation&quot;." />
+  <Target Name="ValidateGameVersionPath" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(GameVersionPath)\BepInEx\core\BepInEx.Unity.IL2CPP.dll')" Text="SPT 5.0 IL2CPP core not found. Pass -p:GameVersionPath=&quot;path to the SPT 5.0 IL2CPP installation&quot;." />
+    <Error Condition="!Exists('$(GameVersionPath)\BepInEx\interop\Assembly-CSharp.dll')" Text="Missing IL2CPP interop assemblies. Start SPT 5.0 once to generate them." />
   </Target>
 
   <Target Name="CopyBuildOutputToGame" AfterTargets="Build" Condition="'$(DeployOnBuild)' == 'true' And '$(GamePluginPath)' != ''">

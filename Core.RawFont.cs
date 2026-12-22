@@ -3,9 +3,7 @@ using System.Buffers.Binary;
 using System.IO;
 using TMPro;
 using UnityEngine;
-#if IL2CPP
 using UnityEngine.TextCore.LowLevel;
-#endif
 
 namespace FontReplace
 {
@@ -27,23 +25,12 @@ namespace FontReplace
             }
 
             TMP_FontAsset? asset = null;
-#if !IL2CPP
-            Font? monoFontSource = null;
-#endif
             bool registered = false;
             try
             {
-#if IL2CPP
                 // The path overload creates a Dynamic asset backed by the file. DynamicOS can look up the family in Windows instead.
                 asset = TMP_FontAsset.CreateFontAsset(path, 0, 90, 9, GlyphRenderMode.SDFAA,
                     1024, 1024);
-#else
-                asset = CreateMonoRawFontAsset(path, picked, out monoFontSource);
-                if (asset == null)
-                {
-                    return null;
-                }
-#endif
                 if (asset == null || !HasRenderableFontResources(asset))
                 {
                     Logger.LogWarning("[FontReplace] 无法为 TTF/OTF 创建 TMP 字体、图集或材质: " + picked);
@@ -73,14 +60,6 @@ namespace FontReplace
                     UnityEngine.Object.Destroy(asset.material);
                     UnityEngine.Object.Destroy(asset);
                 }
-
-#if !IL2CPP
-                if (!registered && monoFontSource != null)
-                {
-                    MonoRawFontSources.Remove(monoFontSource);
-                    UnityEngine.Object.Destroy(monoFontSource);
-                }
-#endif
             }
         }
 

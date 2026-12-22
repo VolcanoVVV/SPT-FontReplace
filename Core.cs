@@ -1,5 +1,8 @@
 using BepInEx;
 using BepInEx.Configuration;
+using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
+using BepInEx.Unity.IL2CPP.Utils;
 using HarmonyLib;
 using System;
 using System.Collections;
@@ -8,25 +11,18 @@ using System.IO;
 using System.Reflection;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
-#if IL2CPP
-using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
-using BepInEx.Unity.IL2CPP.Utils;
-using UnityEngine.Events;
-using BaseUnityPlugin = BepInEx.Unity.IL2CPP.BasePlugin;
-#endif
 
 namespace FontReplace
 {
     [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
-    public partial class FontReplacePlugin : BaseUnityPlugin
+    public partial class FontReplacePlugin : BasePlugin
     {
         private const string PluginGuid = "com.volcano.fontreplacer";
-        private const string LegacyPluginGuid = "hiddenhiragi.Volcano.fontreplace";
         private const string PluginName = "Volcano Font Replacer";
-        private const string PluginVersion = "1.4.10";
+        private const string PluginVersion = "1.5.0";
 
         private const string ChineseLocaleKey = "ch";
         private const string EnglishLocaleKey = "en";
@@ -132,11 +128,9 @@ namespace FontReplace
         private readonly HashSet<Text> _dirtyUiTexts = new HashSet<Text>();
         private static readonly WaitForEndOfFrame WaitEndOfFrame = new WaitForEndOfFrame();
 
-#if IL2CPP
         private RuntimeHost? _runtimeHost;
         private ManualLogSource Logger => Log;
         private UnityAction<Scene, LoadSceneMode>? _sceneLoadedHandler;
-#endif
         private bool _initialized;
         private bool _shuttingDown;
 
@@ -148,7 +142,6 @@ namespace FontReplace
         private readonly List<string> _customExcludedAssemblyKeywords = new List<string>();
         private readonly Dictionary<Type, bool> _excludedComponentTypeCache = new Dictionary<Type, bool>();
 
-#if IL2CPP
         public override void Load()
         {
             _runtimeHost = AddComponent<RuntimeHost>();
@@ -184,17 +177,6 @@ namespace FontReplace
                 s_instance?.Shutdown();
             }
         }
-#else
-        private void Awake()
-        {
-            Initialize();
-        }
-
-        private void OnDestroy()
-        {
-            Shutdown();
-        }
-#endif
 
         private void Initialize()
         {
@@ -232,15 +214,11 @@ namespace FontReplace
 
             if (_sceneListenerRegistered)
             {
-#if IL2CPP
                 if (_sceneLoadedHandler != null)
                 {
                     SceneManager.remove_sceneLoaded(_sceneLoadedHandler);
                     _sceneLoadedHandler = null;
                 }
-#else
-                SceneManager.sceneLoaded -= OnSceneLoaded;
-#endif
                 _sceneListenerRegistered = false;
             }
 
@@ -257,9 +235,6 @@ namespace FontReplace
             UnsubscribeConfigEvents();
             TeardownTextMonitoring();
             _configTitleHarmony?.UnpatchSelf();
-#if !IL2CPP
-            _monoRawFontHarmony?.UnpatchSelf();
-#endif
             s_instance = null;
             _initialized = false;
         }

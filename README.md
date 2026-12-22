@@ -6,7 +6,7 @@
 
 面向 SPT/Escape from Tarkov 的 BepInEx 多语言字体切换插件。插件会读取游戏当前语言，并自动应用该语言选定的字体和缩放设置。
 
-> `4.1-legacy` 保留原多版本工程，1.4.10 是最后一次 4.1 兼容更新。SPT 5.0 正式版请使用 [main](https://github.com/VolcanoVVV/SPT-FontReplace/tree/main)。
+> `main` 仅支持 SPT 5.0 正式版（IL2CPP）。SPT 3.11、4.0 和 4.1 的 Mono 工程保留在 [4.1-legacy](https://github.com/VolcanoVVV/SPT-FontReplace/tree/4.1-legacy)。
 
 ## 支持的语言配置
 
@@ -31,7 +31,7 @@ F12 从上到下显示「字体切换」「西文字体」「字体尺寸」「�
 3. 将 `.ttf`、`.otf` 或包含 `TMP_FontAsset` 的 Unity AssetBundle 放入 `Font`。
 4. 启动游戏，按 F12 打开「字体切换」或「西文字体」的下拉列表，选好字体后点击「应用」。添加了新文件时，点「刷新」更新列表。
 
-插件 GUID 为 `com.volcano.fontreplacer`。首次启动时，如果新配置文件还不存在，插件会将旧的 `hiddenhiragi.Volcano.fontreplace.cfg` 迁移到新的配置文件。
+插件 GUID 为 `com.volcano.fontreplacer`。从 5.0 BE 的 1.4.1 升级时，可保留 `BepInEx/config/com.volcano.fontreplacer.cfg` 和 `Font` 目录，只替换 DLL。
 
 直接导入支持单字体 TTF 和 OTF，无需安装到系统。TextMesh Pro 会在用到新字形时扩展图集，缺字可由游戏字体回退链补充。使用期间请保留源文件。直接导入时，旧版 `UnityEngine.UI.Text` 使用游戏字体。
 
@@ -65,77 +65,26 @@ GUI 排除区的开关和匹配规则均属于进阶选项，需要在 Configura
 - 字体路径只接受 `Font` 目录内的文件名，拒绝目录穿越路径。
 - 字体加载失败时保留已应用的字体选择。
 - F12 Apply 会排队处理，只刷新已加载场景中的活动文本，并在应用完成后保存字体选择。
-- 两种运行时都直接替换符合范围规则的文本组件。全局 TMP 默认字体和游戏本地化字体映射由游戏管理。
+- 插件直接替换符合范围规则的文本组件。全局 TMP 默认字体和游戏本地化字体映射由游戏管理。
 - Harmony 动态文本监听覆盖运行时新建或复用的 TMP 和旧 UGUI 文本。
 
-## Mono / IL2CPP 双版本
+## 构建与验证
 
-仓库中的字体逻辑由两种运行时共用，入口与 Unity/LocaleManager 互操作通过条件编译适配：
-
-- `FontReplace.csproj`：BepInEx 5 Mono，适用于 SPT 3.11、4.0、4.1；
-- `FontReplace.IL2CPP.csproj` 对应 SPT 5.0debug 的 BepInXDX 6 IL2CPP 与 .NET 10。
-- 两种产物都叫 `FontReplace.dll`，但不能跨运行时混用，也不要同时放进同一个游戏目录。
-
-IL2CPP 版使用一个注入的 `MonoBehaviour` 承载协程和卸载回调，并针对 IL2CPP 的委托、AssetBundle 类型加载、TMP fallback 列表及 LocaleManager 字体字典使用原生互操作类型。
-
-## 构建
-
-Mono 目标配置：
-
-- `Release-3.11`
-- `Release-4.0`
-- `Release-4.1`
-
-本机默认开发路径存在时会自动采用；其他环境需要传入目标游戏路径：
+使用 .NET 10 SDK。先启动一次 SPT 5.0，生成与当前客户端匹配的 `BepInEx/interop` 程序集。使用 PowerShell 7 运行以下命令。
 
 ```powershell
-dotnet build FontReplace.csproj -c Release-4.1 -p:GameVersionPath="D:\SPT-4.1"
+.\tools\Build-All.ps1 -Il2CppGamePath "D:\SPT-5.0"
 ```
 
-构建 IL2CPP 5.0 需要 .NET 10 SDK，以及目标安装的 `BepInEx/core` 和 `BepInEx/interop` 程序集。首次构建前先让该安装启动一次以生成 interop。
+脚本构建 Release 版本，运行字体切换和字幕排除回归测试，并核对动态文本监听与 F12 的反射入口。追加 `-Deploy` 可在检查通过后复制 DLL 到该游戏目录。默认仅构建，输出为 `bin/IL2CPP/Release/net10.0/FontReplace.dll`。
+
+仅构建 DLL 时可以使用以下命令。
 
 ```powershell
-dotnet build FontReplace.IL2CPP.csproj -c Release -p:GameVersionPath="D:\SPT-5.0"
+dotnet build FontReplace.sln -c Release -p:GameVersionPath="D:\SPT-5.0"
 ```
 
-本仓库默认开发路径存在时，两种工程都会自动选择对应的 4.1debug / 5.0debug 目录。默认输出位置：
-
-- Mono 4.1：`bin/Release-4.1/netstandard2.1/FontReplace.dll`
-- IL2CPP 5.0：`bin/IL2CPP/Release/net10.0/FontReplace.dll`
-
-Visual Studio 中也可以直接选择解决方案配置 `Release-4.1` 或 `Release-5.0-IL2CPP`，相应配置只会构建目标运行时的工程。
-
-构建四个目标并运行发布检查：
-
-```powershell
-.\tools\Build-All.ps1
-```
-
-可用 `-Game311`、`-Game40`、`-MonoGamePath`、`-Il2CppGamePath` 覆盖游戏目录。追加 `-Deploy` 会在全部检查通过后部署 4.1 和 5.0。
-
-普通构建只生成 DLL，不会覆盖游戏安装。需要部署时显式启用：
-
-```powershell
-dotnet build FontReplace.csproj -c Release-4.1 -p:DeployOnBuild=true
-```
-
-IL2CPP 的部署方式相同：
-
-```powershell
-dotnet build FontReplace.IL2CPP.csproj -c Release -p:DeployOnBuild=true
-```
-
-可通过 `GamePluginPath` 指定游戏插件目录。Mono 构建还支持 `PackagePluginPath`，用于将 DLL 复制到打包目录。
-
-## 发布检查清单
-
-- Mono 三个 Release 配置与 IL2CPP Release 均以 0 warning / 0 error 编译；
-- 运行 `tools/Test-Compatibility.ps1` 检查三个 Mono 目标的 LocaleManager 契约；IL2CPP 5.0 契约由强类型构建直接校验；
-- 运行 `dotnet run --project tools/FontWork.Tests -c Release`，检查字体切换队列的分帧、提交、取消和失败回退行为；
-- 分别测试五种语言的启动、局内切换、字体包切换和缩放；
-- 测试禁用/重新启用以及错误、空、损坏字体包；
-- 测试 VolcanoSubtitle 设置、过滤器、字幕、弹幕和 3D 气泡字体不受影响；
-- 包含 README、CHANGELOG、LICENSE，以及所分发字体各自的许可证与署名。
+实机验证时，请在 F12 切换语言配置、主字体、西文字体、原版英文数字和字号。使用 Volcano-Subtitle 时，分别检查剧情旁白、战斗字幕、弹幕、3D 气泡和预览，确认游戏 HUD 的字体变化不会覆盖字幕的独立设置。
 
 ## 已知限制
 

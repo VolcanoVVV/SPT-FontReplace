@@ -1,3 +1,4 @@
+using Il2CppInterop.Runtime;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -5,15 +6,7 @@ using System.IO;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
-using UnityEngine.UI;
-#if IL2CPP
-using Il2CppInterop.Runtime;
-#endif
-#if GAME_4_1 || GAME_5_0
 using LocalizationManager = EFT.LocalizationManager;
-#else
-using LocalizationManager = LocaleManagerClass;
-#endif
 
 namespace FontReplace
 {
@@ -22,10 +15,6 @@ namespace FontReplace
         private const int FontCacheCapacity = 4;
         private long _fontCacheClock;
         private string _activeWesternBundleName = string.Empty;
-#if !IL2CPP
-        private readonly Dictionary<string, (int InstanceId, long Length, DateTime LastWriteUtc, float BaseScale)> _residentRawFonts =
-            new Dictionary<string, (int, long, DateTime, float)>(StringComparer.OrdinalIgnoreCase);
-#endif
 
         private IEnumerator LoadFontAsset(FontWork work, string picked, bool reload, Action<LoadedFont?> onLoaded)
         {
@@ -54,19 +43,14 @@ namespace FontReplace
 
             if (IsRawFontFile(path))
             {
-#if IL2CPP
                 onLoaded(ReadRawFontAsset(path, picked, stamp));
-#else
-                onLoaded(TryReuseResidentRawFont(picked, stamp) ?? ReadRawFontAsset(path, picked, stamp));
-#endif
                 yield break;
             }
 
             AssetBundle? bundle = null;
             try
             {
-#if IL2CPP
-                // The synchronous ICall is absent in the current 5.0 player.
+                // Wait for the native request before reading or unloading the bundle.
                 var request = AssetBundle.LoadFromFileAsync(path);
                 if (request != null)
                 {
@@ -77,9 +61,6 @@ namespace FontReplace
 
                     bundle = request.assetBundle;
                 }
-#else
-                bundle = AssetBundle.LoadFromFile(path);
-#endif
                 if (bundle == null)
                 {
                     Logger.LogWarning("[FontReplace] 无法打开字体包: " + path);
@@ -131,7 +112,6 @@ namespace FontReplace
         private LoadedFont? ReadFontAsset(AssetBundle bundle, string picked, FileInfo stamp)
         {
             string expectedAssetName = Path.GetFileNameWithoutExtension(picked);
-#if IL2CPP
             var asset = bundle.LoadAsset(expectedAssetName, Il2CppType.Of<TMP_FontAsset>())?.TryCast<TMP_FontAsset>();
             if (asset == null)
             {
@@ -177,20 +157,6 @@ namespace FontReplace
                 asset = rebuilt;
                 Logger.LogInfo("[FontReplace] 已从源字体重建兼容 5.0 的 TMP 图集和材质: " + picked);
             }
-#else
-            var asset = bundle.LoadAsset<TMP_FontAsset>(expectedAssetName);
-            if (asset == null)
-            {
-                var assets = bundle.LoadAllAssets<TMP_FontAsset>();
-                if (assets == null || assets.Length == 0)
-                {
-                    Logger.LogError("[FontReplace] AssetBundle 中未找到 TMP_FontAsset: " + picked);
-                    return null;
-                }
-
-                asset = assets[0];
-            }
-#endif
 
             var sourceFont = asset.sourceFontFile;
             if (sourceFont == null)
@@ -227,42 +193,8 @@ namespace FontReplace
         {
             loaded.LastUsed = ++_fontCacheClock;
             _loadedFonts[picked] = loaded;
-#if !IL2CPP
-            if (IsRawFontFile(picked))
-            {
-                _residentRawFonts[picked] = (loaded.TmpFont.GetInstanceID(), loaded.FileLength, loaded.LastWriteUtc, loaded.BaseScale);
-            }
-#endif
             TrimFontCache(picked);
         }
-
-#if !IL2CPP
-        private LoadedFont? TryReuseResidentRawFont(string picked, FileInfo stamp)
-        {
-            if (!_residentRawFonts.TryGetValue(picked, out var previous) ||
-                previous.Length != stamp.Length || previous.LastWriteUtc != stamp.LastWriteTimeUtc)
-            {
-                return null;
-            }
-
-            // Unity may still own an evicted atlas through inactive text and submeshes.
-            // Resolve the existing asset without holding a managed reference that keeps it alive.
-            var asset = Resources.InstanceIDToObject(previous.InstanceId) as TMP_FontAsset;
-            if (asset == null || !HasRenderableFontResources(asset))
-            {
-                _residentRawFonts.Remove(picked);
-                return null;
-            }
-
-            return new LoadedFont
-            {
-                TmpFont = asset,
-                BaseScale = previous.BaseScale,
-                FileLength = previous.Length,
-                LastWriteUtc = previous.LastWriteUtc
-            };
-        }
-#endif
 
         private void TrimFontCache(string loadedBundle)
         {
@@ -324,9 +256,54 @@ namespace FontReplace
             return true;
         }
 
+        private LocalizationManager? GetLocaleManager()
+        {
+            try
+            {
+                return LocalizationManager.Instance;
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("[FontReplace] 获取 LocalizationManager 失败: " + e.Message);
+                return null;
+            }
+        }
+
+        private static TMP_FontAsset? TryGetLocaleFont(LocalizationManager manager, string locale)
+        {
+            var map = manager._languageSpecificFallBacks;
+            return map != null && map.TryGetValue(locale, out var font) ? font : null;
+        }
+
+        private void SubscribeToLocale(LocalizationManager manager)
+        {
+            try
+            {
+                Action callback = OnLocaleUpdated;
+                Il2CppSystem.Action nativeCallback = callback;
+                var unsubscribe = manager.AddLocaleUpdateListener(nativeCallback);
+                if (unsubscribe == null)
+                {
+                    return;
+                }
+
+                // Keep the native delegate alive until the game unregisters it.
+                _unsubscribeLocaleUpdate = () =>
+                {
+                    unsubscribe.Invoke();
+                    GC.KeepAlive(nativeCallback);
+                };
+                _hasLocaleListener = true;
+            }
+            catch (Exception e)
+            {
+                Logger.LogWarning("[FontReplace] 订阅语言更新事件失败: " + e.Message);
+            }
+        }
+
         private void RegisterLocaleListener()
         {
-            var localeManager = LocaleManagerCompat.GetInstance(Logger);
+            var localeManager = GetLocaleManager();
             if (localeManager == null)
             {
                 Logger.LogWarning("[FontReplace] LocaleManager 尚未就绪；将在场景加载时重试。");
@@ -336,21 +313,15 @@ namespace FontReplace
                 return;
             }
 
-            var unsubscribe = LocaleManagerCompat.TrySubscribeLocaleUpdate(localeManager, OnLocaleUpdated, Logger);
-            _hasLocaleListener = unsubscribe != null;
-            _unsubscribeLocaleUpdate = unsubscribe ?? delegate { };
+            SubscribeToLocale(localeManager);
             ObserveLocale(localeManager, "initial");
         }
 
         private void RegisterSceneListener()
         {
-#if IL2CPP
             System.Action<Scene, LoadSceneMode> callback = OnSceneLoaded;
             _sceneLoadedHandler = callback;
             SceneManager.add_sceneLoaded(_sceneLoadedHandler);
-#else
-            SceneManager.sceneLoaded += OnSceneLoaded;
-#endif
             _sceneListenerRegistered = true;
         }
 
@@ -358,14 +329,12 @@ namespace FontReplace
         {
             PruneOriginalFontCaches();
 
-            var localeManager = LocaleManagerCompat.GetInstance(Logger);
+            var localeManager = GetLocaleManager();
             if (localeManager != null)
             {
                 if (!_hasLocaleListener)
                 {
-                    var unsubscribe = LocaleManagerCompat.TrySubscribeLocaleUpdate(localeManager, OnLocaleUpdated, Logger);
-                    _hasLocaleListener = unsubscribe != null;
-                    _unsubscribeLocaleUpdate = unsubscribe ?? delegate { };
+                    SubscribeToLocale(localeManager);
                 }
 
                 ObserveLocale(localeManager, "sceneLoaded");
@@ -378,7 +347,7 @@ namespace FontReplace
 
         private void OnLocaleUpdated()
         {
-            var localeManager = LocaleManagerCompat.GetInstance(Logger);
+            var localeManager = GetLocaleManager();
             if (localeManager != null)
             {
                 ObserveLocale(localeManager, "localeUpdated");
@@ -387,7 +356,8 @@ namespace FontReplace
 
         private void ObserveLocale(LocalizationManager localeManager, string reason)
         {
-            _currentLocaleRaw = LocaleManagerCompat.GetCurrentLanguage(localeManager);
+            var culture = localeManager.Culture;
+            _currentLocaleRaw = string.IsNullOrWhiteSpace(culture) ? EnglishLocaleKey : culture;
             _currentLocaleKey = NormalizeLocaleKey(_currentLocaleRaw);
             QueueFontRefresh(reason);
         }
@@ -411,7 +381,7 @@ namespace FontReplace
             }
 
             var english = useOriginalEnglish && localeManager != null
-                ? LocaleManagerCompat.TryGetLocaleFont(localeManager, EnglishLocaleKey)
+                ? TryGetLocaleFont(localeManager, EnglishLocaleKey)
                 : null;
             var languageFont = loaded?.TmpFont;
             _replacementFontAsset = GetMixedFont(english, useOriginalEnglish, western?.WesternGlyphs, languageFont);
@@ -436,7 +406,6 @@ namespace FontReplace
 
         private void ConfigureFallbacks(LocalizationManager localeManager, string rawLocale, TMP_FontAsset fontAsset)
         {
-#if IL2CPP
             if (fontAsset.fallbackFontAssetTable == null)
             {
                 fontAsset.fallbackFontAssetTable = new Il2CppSystem.Collections.Generic.List<TMP_FontAsset>();
@@ -452,26 +421,10 @@ namespace FontReplace
                     existing.Add(fallback.GetInstanceID());
                 }
             }
-#else
-            if (fontAsset.fallbackFontAssetTable == null)
-            {
-                fontAsset.fallbackFontAssetTable = new List<TMP_FontAsset>();
-            }
 
-            var fallbacks = fontAsset.fallbackFontAssetTable;
-            var existing = new HashSet<int>();
-            foreach (var fallback in fallbacks)
-            {
-                if (fallback != null)
-                {
-                    existing.Add(fallback.GetInstanceID());
-                }
-            }
-#endif
-
-            AddFallback(LocaleManagerCompat.TryGetLocaleFont(localeManager, rawLocale));
-            AddFallback(LocaleManagerCompat.TryGetLocaleFont(localeManager, EnglishLocaleKey));
-            AddFallback(LocaleManagerCompat.TryGetLocaleFont(localeManager, RussianLocaleKey));
+            AddFallback(TryGetLocaleFont(localeManager, rawLocale));
+            AddFallback(TryGetLocaleFont(localeManager, EnglishLocaleKey));
+            AddFallback(TryGetLocaleFont(localeManager, RussianLocaleKey));
 
             void AddFallback(TMP_FontAsset? fallback)
             {

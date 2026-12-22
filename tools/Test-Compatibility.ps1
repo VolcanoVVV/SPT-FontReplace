@@ -1,27 +1,48 @@
 param(
-    [string]$Game311 = 'V:\EFToffline\EFToffline - 3.11.0debug',
-    [string]$Game40 = 'V:\EFToffline\EFToffline - 4.0debug',
-    [string]$Game41 = 'V:\EFToffline\EFToffline - 4.1debug'
+    [string]$GameRoot = 'V:\EFToffline\EFToffline - 5.0debug'
 )
 
 $ErrorActionPreference = 'Stop'
-$checker = Join-Path $PSScriptRoot 'Test-CompatibilityTarget.ps1'
-$targets = @(
-    @{ Name = '3.11'; Root = $Game311; Type = 'LocaleManagerClass'; Current = 'String_0'; Map = 'dictionary_1,Dictionary_1' },
-    @{ Name = '4.0'; Root = $Game40; Type = 'LocaleManagerClass'; Current = 'String_0'; Map = 'dictionary_1,Dictionary_1' },
-    @{ Name = '4.1'; Root = $Game41; Type = 'EFT.LocalizationManager'; Current = 'Culture'; Map = '_languageSpecificFallBacks' }
-)
+$bep = Join-Path $GameRoot 'BepInEx'
+Add-Type -Path (Join-Path $bep 'core\Mono.Cecil.dll')
 
-foreach ($target in $targets) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $checker `
-        -Name $target.Name `
-        -GameRoot $target.Root `
-        -TypeName $target.Type `
-        -CurrentNames $target.Current `
-        -MapNames $target.Map
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "[$($target.Name)] Compatibility check failed"
+# Check the targets looked up by Harmony or reflection without loading Unity.
+function Test-AssemblyMethods {
+    param([string]$Path, [hashtable]$Expected)
+    $assembly = [Mono.Cecil.AssemblyDefinition]::ReadAssembly($Path)
+    try {
+        foreach ($typeName in $Expected.Keys) {
+            $type = $assembly.MainModule.GetType($typeName)
+            foreach ($signature in $Expected[$typeName]) {
+                if (!$type -or $type.Methods.FullName -cnotcontains "System.Void ${typeName}::$signature") {
+                    throw "Missing method in ${Path}: ${typeName}::$signature"
+                }
+            }
+        }
+    } finally {
+        $assembly.Dispose()
     }
 }
 
+Test-AssemblyMethods (Join-Path $bep 'interop\Unity.TextMeshPro.dll') @{
+    'TMPro.TMP_Text' = 'set_text(System.String)'
+    'TMPro.TextMeshProUGUI' = 'OnEnable()'
+    'TMPro.TextMeshPro' = 'OnEnable()'
+}
+Test-AssemblyMethods (Join-Path $bep 'interop\UnityEngine.UI.dll') @{
+    'UnityEngine.UI.Text' = @('set_text(System.String)', 'OnEnable()')
+}
+Test-AssemblyMethods (Join-Path $bep 'core\BepInEx.Core.dll') @{
+    'BepInEx.BepInPlugin' = 'set_Name(System.String)'
+}
+
+$manager = Join-Path $bep 'plugins\sptushonka\ConfigurationManager\ConfigurationManager.dll'
+if (Test-Path -LiteralPath $manager) {
+    Test-AssemblyMethods $manager @{
+        'ConfigurationManager.ConfigurationManager' = 'BuildSettingList()'
+        'ConfigurationManager.SettingSearcher' = 'CollectSettings(System.Collections.Generic.IEnumerable`1<ConfigurationManager.SettingEntryBase>&,System.Collections.Generic.List`1<System.String>&,System.Boolean)'
+    }
+} else {
+    Write-Warning 'Bundled Configuration Manager not found. Skipping F12 checks.'
+}
+Write-Host 'SPT 5.0 reflection target checks passed.' -ForegroundColor Green

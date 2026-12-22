@@ -15,7 +15,6 @@ namespace FontReplace
                 "VolcanoWorld3DOverlay",
                 // Narration is attached to the game's HUD, outside the subtitle canvas.
                 "VolcanoNativeCaption",
-                "SubtitleStandaloneCanvas",
                 "SubtitleRoot",
                 "SubtitleStackPanel",
                 "DanmakuLayer",
