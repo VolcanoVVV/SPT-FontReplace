@@ -125,7 +125,11 @@ namespace FontReplace
             }
 
             var harmony = new Harmony(PluginGuid + ".mono-raw-font");
-            var transpiler = new HarmonyMethod(typeof(FontReplacePlugin), nameof(UseMonoRawFontSource));
+            // Subtitle wraps the preceding loader and delegates fonts it doesn't own.
+            var transpiler = new HarmonyMethod(typeof(FontReplacePlugin), nameof(UseMonoRawFontSource))
+            {
+                before = new[] { "com.volcano.subtitle.mono-raw-font" }
+            };
             try
             {
                 foreach (var target in targets)

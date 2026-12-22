@@ -6,6 +6,8 @@
 
 面向 SPT/Escape from Tarkov 的 BepInEx 多语言字体切换插件。插件会读取游戏当前语言，并自动应用该语言选定的字体和缩放设置。
 
+> `4.1-legacy` 保留原多版本工程，1.4.10 是最后一次 4.1 兼容更新。SPT 5.0 正式版请使用 [main](https://github.com/VolcanoVVV/SPT-FontReplace/tree/main)。
+
 ## 支持的语言配置
 
 | 配置 | 识别的 locale |
@@ -39,10 +41,12 @@ F12 从上到下显示「字体切换」「西文字体」「字体尺寸」「�
 
 默认启用“排除 VolcanoSubtitle 全部界面”，覆盖以下范围：
 
-- 屏幕字幕、弹幕和 3D 气泡；
+- 战斗字幕、剧情旁白、弹幕和独立的 3D 气泡画布；
 - VolcanoSubtitle 设置窗口和预览面板；
 - 台词过滤面板；
-- 调试界面。
+- 台词调试和诊断界面。
+
+Volcano-Subtitle 2.4.2 可读取 `BepInEx/plugins/FontReplace/Font`，在字幕设置中独立选择各频道字体即可。无需关闭此排除项。
 
 如需排除其他 Mod 的 GUI：
 

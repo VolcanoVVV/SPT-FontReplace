@@ -10,6 +10,11 @@ namespace FontReplace
             new HashSet<string>(StringComparer.Ordinal)
             {
                 "Subtitle.DebugUI",
+                "Subtitle.DebugDiagnostics",
+                "VolcanoSubtitleCanvas",
+                "VolcanoWorld3DOverlay",
+                // Narration is attached to the game's HUD, outside the subtitle canvas.
+                "VolcanoNativeCaption",
                 "SubtitleStandaloneCanvas",
                 "SubtitleRoot",
                 "SubtitleStackPanel",
@@ -68,17 +73,22 @@ namespace FontReplace
             var current = transform;
             bool checkConfiguredMods = _excludeConfiguredModGui != null && _excludeConfiguredModGui.Value;
             bool checkVolcano = _excludeVolcanoSubtitle == null || _excludeVolcanoSubtitle.Value;
+            if (!checkVolcano && !checkConfiguredMods)
+            {
+                return false;
+            }
 
             while (current != null)
             {
-                if (checkVolcano && VolcanoSubtitleRootNames.Contains(current.name))
+                string name = current.name;
+                if (checkVolcano && VolcanoSubtitleRootNames.Contains(name))
                 {
                     return true;
                 }
 
                 if (checkConfiguredMods)
                 {
-                    if (_customExcludedRootNames.Contains(current.name))
+                    if (_customExcludedRootNames.Contains(name))
                     {
                         return true;
                     }

@@ -12,6 +12,7 @@ namespace FontReplace
     {
         public static void Main()
         {
+            new FontReplacePlugin().CheckSubtitleScopes();
             var plugin = new FontReplacePlugin();
             UnityEngine.Object.Texts = Enumerable.Range(0, 190).Select(_ => new TMP_Text()).ToArray();
             plugin.Select("good");

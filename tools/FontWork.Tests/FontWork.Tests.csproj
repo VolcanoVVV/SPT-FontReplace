@@ -6,5 +6,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Core.FontWork.cs" Link="Core.FontWork.cs" />
+    <Compile Include="..\..\Core.Scope.cs" Link="Core.Scope.cs" />
   </ItemGroup>
 </Project>

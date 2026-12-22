@@ -137,7 +137,7 @@ namespace FontReplace
                 "scale" => "调整当前语言所选字体的显示比例（1.0 = 字体资源原始大小）。",
                 "western" => "自选西文字体优先于当前语言字体，优先级低于原版英文字体。",
                 "originalEnglish" => "优先用游戏原版英文字体显示西文和数字。",
-                "excludeVolcano" => "不修改 VolcanoSubtitle 的字幕、弹幕、3D气泡和全部设置/过滤界面。",
+                "excludeVolcano" => "不修改 VolcanoSubtitle 的战斗字幕、剧情旁白、弹幕、3D气泡和全部设置/过滤界面。",
                 "excludeModGui" => "按额外根节点和程序集/类型关键字排除其他 Mod GUI。",
                 "excludedRoots" => "使用分号、逗号或换行分隔，匹配文本对象任意祖先的完整 GameObject 名称。",
                 "excludedAssemblies" => "使用分号、逗号或换行分隔，匹配祖先组件的程序集名或完整类型名。",
@@ -372,7 +372,7 @@ namespace FontReplace
             }
 
             SetUi("excludeVolcano", L("排除 VolcanoSubtitle 全部界面", "Exclude all VolcanoSubtitle UI", "Исключить весь UI VolcanoSubtitle", "VolcanoSubtitle UIをすべて除外", "VolcanoSubtitle UI 전체 제외"),
-                L("不修改字幕、弹幕、3D气泡、设置窗口、过滤面板和调试界面的字体。", "Do not change fonts in subtitles, danmaku, 3D bubbles, settings, filters, or debug panels.", "Не изменяет шрифты субтитров, панелей настроек, фильтров и отладки。", "字幕・弾幕・3D吹き出し・設定・フィルター・デバッグ画面を変更しません。", "자막, 탄막, 3D 말풍선, 설정, 필터 및 디버그 패널의 글꼴을 변경하지 않습니다。"), Category("exclude"));
+                L("不修改战斗字幕、剧情旁白、弹幕、3D气泡、设置窗口、过滤面板和调试界面的字体。", "Do not change fonts in subtitles, story captions, danmaku, 3D bubbles, settings, filters, or debug panels.", "Не изменяет шрифты субтитров, панелей настроек, фильтров и отладки。", "字幕・弾幕・3D吹き出し・設定・フィルター・デバッグ画面を変更しません。", "자막, 탄막, 3D 말풍선, 설정, 필터 및 디버그 패널의 글꼴을 변경하지 않습니다。"), Category("exclude"));
             SetUi("excludeModGui", L("排除指定 Mod GUI", "Exclude selected mod GUIs", "Исключить GUI выбранных модов", "指定Mod GUIを除外", "지정 모드 GUI 제외"),
                 L("按下方根节点和程序集/类型关键字排除其他 Mod 界面。", "Exclude other mod interfaces using the root names and assembly/type keywords below.", "Исключает интерфейсы других модов по именам корней и ключевым словам。", "下のルート名とアセンブリ/型キーワードで他ModのUIを除外します。", "아래 루트 이름과 어셈블리/형식 키워드로 다른 모드 UI를 제외합니다。"), Category("exclude"));
             SetUi("excludedRoots", L("额外排除的 GUI 根节点", "Excluded GUI Root Names", "Имена исключённых корней GUI", "除外するGUIルート名", "제외할 GUI 루트 이름"),

@@ -6,6 +6,8 @@
 
 Volcano Font Replacer is a multilingual BepInEx font mod for SPT (Escape from Tarkov). It detects the current game language and applies the font choices and scale saved for that language.
 
+> `4.1-legacy` preserves the multi-target project. 1.4.10 is the final 4.1 compatibility update. For the SPT 5.0 release, use [main](https://github.com/VolcanoVVV/SPT-FontReplace/tree/main).
+
 ## Language profiles
 
 | Profile | Recognized locales |
@@ -39,10 +41,12 @@ For AssetBundles, the mod first looks for a `TMP_FontAsset` with the same name a
 
 **Exclude all VolcanoSubtitle UI** is enabled by default and covers these elements.
 
-- On-screen subtitles, danmaku, and 3D speech bubbles
+- Combat subtitles, story captions, danmaku, and the 3D speech bubble overlay
 - VolcanoSubtitle settings and previews
 - Dialogue filters
-- Debug UI
+- Debug and diagnostics panels
+
+Volcano-Subtitle 2.4.2 also reads `BepInEx/plugins/FontReplace/Font`. Choose fonts separately for each channel in Subtitle settings and leave this exclusion enabled.
 
 To exclude another mod's GUI, follow these steps.
 
